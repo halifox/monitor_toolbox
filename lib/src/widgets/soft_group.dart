@@ -1,8 +1,13 @@
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 
 class SoftGroup extends StatelessWidget {
-  const SoftGroup({required this.title, required this.children, this.initiallyExpanded = false, super.key});
+  const SoftGroup({
+    required this.title,
+    required this.children,
+    this.initiallyExpanded = false,
+    super.key,
+  });
 
   final String title;
   final List<Widget> children;

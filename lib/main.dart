@@ -1,10 +1,10 @@
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/src/providers.dart';
 import 'package:monitor_toolbox/src/widgets/monitor_page.dart';
+
 import 'l10n/app_localizations.dart';
 
 void main() {
@@ -25,13 +25,8 @@ class MonitorToolboxApp extends HookConsumerWidget {
         visualDensity: VisualDensity.compact,
         fontFamily: 'Segoe UI',
       ),
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: const [Locale('en'), Locale('zh')],
+      localizationsDelegates: const [AppLocalizations.delegate],
+      supportedLocales: AppLocalizations.supportedLocales,
       home: const HomePage(),
     );
   }

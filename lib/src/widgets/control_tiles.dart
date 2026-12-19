@@ -1,5 +1,5 @@
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/material.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
@@ -124,7 +124,8 @@ class ComboBoxListTile extends HookConsumerWidget {
         placeholder: Text(
           l10n.unavailable,
           style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface.withOpacity(0.38),
+            color: FluentTheme.of(context).inactiveColor
+                .withValues(alpha: 0.38),
           ),
         ),
         value: selectedValue.value,
@@ -134,11 +135,8 @@ class ComboBoxListTile extends HookConsumerWidget {
           }
           selectedValue.value = value;
           await ref.read(
-            setFeatureValueProvider((
-              handle: handle,
-              code: code,
-              value: value,
-            )).future,
+            setFeatureValueProvider((handle: handle, code: code, value: value))
+                .future,
           );
         },
         items: optionEntries.map((entry) {

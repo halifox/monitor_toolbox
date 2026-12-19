@@ -82,7 +82,7 @@ ISCC.exe ./installer.iss
 - **状态管理** - Riverpod 3.5+ / Hooks Riverpod / Flutter Hooks
 - **原生交互** - Dart FFI (Foreign Function Interface)
 - **DDC/CI 通信** - Windows Dxva2.dll API
-- **字体** - Google Fonts
+- **字体** - Windows 系统字体 Segoe UI，协议数据使用 Consolas
 
 ## 平台支持
 

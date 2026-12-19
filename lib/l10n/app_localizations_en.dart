@@ -21,6 +21,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vcpWriteFailed => 'Could not apply the display setting.';
 
   @override
+  String get monitorListTitle => 'Displays';
+
+  @override
   String get noMonitorsFound => 'No compatible monitors found.';
 
   @override

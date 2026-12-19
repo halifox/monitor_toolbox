@@ -6,6 +6,7 @@
   },
   "vcpCommandSent": "Display command sent.",
   "vcpWriteFailed": "Could not apply the display setting.",
+  "monitorListTitle": "Displays",
   "noMonitorsFound": "No compatible monitors found.",
   "unknownMonitor": "Unknown Monitor",
   "displayIdentification": "Display Identification",

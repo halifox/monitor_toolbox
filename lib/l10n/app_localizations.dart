@@ -117,6 +117,12 @@ abstract class AppLocalizations {
   /// **'Could not apply the display setting.'**
   String get vcpWriteFailed;
 
+  /// No description provided for @monitorListTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Displays'**
+  String get monitorListTitle;
+
   /// No description provided for @noMonitorsFound.
   ///
   /// In en, this message translates to:

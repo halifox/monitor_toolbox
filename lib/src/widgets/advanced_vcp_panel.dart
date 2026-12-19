@@ -1,3 +1,9 @@
+import 'package:flutter/services.dart';
+
+import '../api/vcp_feature.dart';
+import 'monitor_controls.dart';
+import 'workspace.dart';
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -18,8 +24,36 @@ class AdvancedVcpPanel extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final codeInput = useTextEditingController();
-    final valueInput = useTextEditingController();
+    final t = context.tr;
+    final draft = ref.read(draftProvider(handle));
+    final codeInput = useTextEditingController(text: draft.$1);
+    final valueInput = useTextEditingController(text: draft.$2);
+    final history = ref.watch(historyProvider(handle));
+    final cap = monitorCapabilitiesProvider(handle);
+    final caps = ref.watch(cap.exists) ? ref.watch(cap).value : null;
+    useListenable(codeInput);
+    void saveDraft(String _) => ref.read(draftProvider(handle).notifier).state =
+        (codeInput.text, valueInput.text);
+    final raw = codeInput.text.trim().replaceFirst(
+      RegExp('^0x', caseSensitive: false),
+      '',
+    );
+    final selected = RegExp(r'^[0-9a-fA-F]{1,2}$').hasMatch(raw)
+        ? int.parse(raw, radix: 16)
+        : null;
+    final access = selected == null
+        ? null
+        : vcpAccess(selected, version: caps?.mccsVersion);
+    final readOnly = access == VcpAccess.readOnly || access == VcpAccess.table;
+    final writeOnly =
+        access == VcpAccess.writeOnly || access == VcpAccess.table;
+    final name = featureNames(l10n)[selected] ?? t('未知功能', 'Unknown feature');
+    final claimed = caps == null
+        ? '—'
+        : caps.vcpCodes.contains(selected)
+        ? t('已声明', 'Advertised')
+        : t('未声明', 'Not advertised');
+    final locked = ref.watch(busyProvider((handle, selected ?? -2)));
     final busy = useState(false);
     final result = useState<String?>(null);
     final error = useState<String?>(null);
@@ -48,6 +82,30 @@ class AdvancedVcpPanel extends HookConsumerWidget {
         return;
       }
 
+      if (write &&
+          !await confirmRequest(
+            context,
+            handle,
+            code,
+            value!,
+            '${l10n.write} · $name',
+          )) {
+        return;
+      }
+      if (!context.mounted) return;
+      final lock = ref.read(busyProvider((handle, code)).notifier);
+      if (lock.state) return;
+      lock.state = true;
+      final log = ref.read(historyProvider(handle).notifier);
+      void record(String text) {
+        if (!log.mounted) return;
+        final time = DateTime.now().toIso8601String().substring(11, 19);
+        log.state = [
+          '$time  ${write ? l10n.write : l10n.advancedVcpRead}  0x${hex(code)}  ${write ? value : ""}  $text',
+          ...log.state.take(99),
+        ];
+      }
+
       busy.value = true;
       final diagnostic = ref.read(diagnosticVcpProvider);
       final codeLabel = '0x${hex(code)}';
@@ -65,12 +123,15 @@ class AdvancedVcpPanel extends HookConsumerWidget {
             reading.codeType,
           );
         }
+        record(message);
         if (context.mounted) result.value = message;
       } catch (failure) {
+        record(failure.toString());
         if (context.mounted) {
           error.value = l10n.advancedVcpRequestFailed(failure.toString());
         }
       } finally {
+        if (lock.mounted) lock.state = false;
         if (context.mounted) busy.value = false;
       }
     }
@@ -97,6 +158,10 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                       child: TextBox(
                         key: const ValueKey('advanced-vcp-code'),
                         controller: codeInput,
+                        onChanged: saveDraft,
+                        onSubmitted: (_) {
+                          if (!writeOnly && !locked) execute(write: false);
+                        },
                         placeholder: '0x10',
                         enabled: !busy.value,
                       ),
@@ -109,6 +174,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                       child: TextBox(
                         key: const ValueKey('advanced-vcp-value'),
                         controller: valueInput,
+                        onChanged: saveDraft,
                         placeholder: '50 / 0x32',
                         enabled: !busy.value,
                       ),
@@ -121,20 +187,44 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                 runSpacing: 8,
                 children: [
                   Button(
-                    onPressed: busy.value ? null : () => execute(write: false),
+                    onPressed: busy.value || locked || writeOnly
+                        ? null
+                        : () => execute(write: false),
                     child: Text(l10n.advancedVcpRead),
                   ),
                   Button(
-                    onPressed: busy.value ? null : () => execute(write: true),
+                    onPressed: busy.value || locked || readOnly
+                        ? null
+                        : () => execute(write: true),
                     child: Text(l10n.write),
                   ),
                 ],
               ),
+              if (access != null)
+                Text('$name · ${context.permission(access)} · $claimed'),
               if (busy.value) const ProgressBar(),
               if (error.value case final message?)
                 InfoBar(title: Text(message), severity: InfoBarSeverity.error),
               if (result.value case final message?)
                 Semantics(liveRegion: true, child: Text(message)),
+              if (result.value != null)
+                Button(
+                  onPressed: () =>
+                      Clipboard.setData(ClipboardData(text: result.value!)),
+                  child: Text(t('复制结果', 'Copy result')),
+                ),
+              if (history.isNotEmpty)
+                SoftGroup(
+                  title: t("会话记录", "History"),
+                  children: [
+                    for (final row in history)
+                      Text(row, style: const TextStyle(fontFamily: 'Consolas')),
+                    Button(
+                      onPressed: () => ref.invalidate(historyProvider(handle)),
+                      child: Text(t('清空记录', 'Clear history')),
+                    ),
+                  ],
+                ),
             ],
           ),
         ),

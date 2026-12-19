@@ -71,6 +71,9 @@ void main() {
       await tester.enterText(valueField, '0x0032');
       await tester.tap(find.text('Write'));
       await tester.pumpAndSettle();
+      expect(requests, [(42, 0xE1, null)]);
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
       expect(requests, [(42, 0xE1, null), (42, 0xE1, 50)]);
       expect(find.textContaining('Sent value 50 (0x32)'), findsOneWidget);
     },

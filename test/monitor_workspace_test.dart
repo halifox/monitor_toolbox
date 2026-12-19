@@ -282,6 +282,41 @@ void main() {
     },
   );
 
+  testWidgets('submits the latest slider position once on release', (
+    tester,
+  ) async {
+    final writes = <(int, int, int)>[];
+    await showWorkspace(
+      tester,
+      1280,
+      onWrite: (h, c, v) => writes.add((h, c, v)),
+    );
+    final slider = find.byType(M3ESlider).first;
+    final bounds = tester.getRect(slider);
+    await tester.tapAt(bounds.centerRight - Offset(bounds.width * .15, 0));
+    await tester.pumpAndSettle();
+    expect(writes.single.$3, greaterThan(70));
+    writes.clear();
+    final gesture = await tester.startGesture(bounds.center);
+    await gesture.moveBy(Offset(bounds.width * .25, 0));
+    await tester.pump();
+    expect(writes, isEmpty);
+    await gesture.moveBy(Offset(-bounds.width * .50, 0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(writes.single.$1, 10);
+    expect(writes.single.$2, 0x10);
+    expect(writes.single.$3, lessThan(35));
+    writes.clear();
+    final cancelled = await tester.startGesture(bounds.center);
+    await cancelled.moveBy(Offset(bounds.width * .25, 0));
+    await tester.pump();
+    await cancelled.cancel();
+    await tester.pumpAndSettle();
+    expect(writes, isEmpty);
+    expect(tester.widget<M3ESlider>(slider).value, 42);
+  });
+
   testWidgets(
     'coalesces slider steps and cancels a keyboard draft with Escape',
     (tester) async {

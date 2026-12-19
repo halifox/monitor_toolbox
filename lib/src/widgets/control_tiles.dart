@@ -1,7 +1,8 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
-
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
+
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -296,6 +297,7 @@ class SiderListTile extends HookConsumerWidget {
     final reading = vcpReadResult.value?.currentValue;
     final timer = useRef<Timer?>(null);
     final focused = useState(false);
+    final pointer = useRef<int?>(null);
     final sliderFocus = useFocusNode(
       descendantsAreFocusable: false,
       canRequestFocus: enabled,
@@ -374,9 +376,34 @@ class SiderListTile extends HookConsumerWidget {
                 focused: focused.value,
                 radius: BorderRadius.circular(16),
                 child: Listener(
-                  onPointerDown: (_) {
+                  onPointerDown: (event) {
+                    if (!enabled ||
+                        pointer.value != null ||
+                        event.buttons != kPrimaryButton) {
+                      return;
+                    }
+                    pointer.value = event.pointer;
                     timer.value?.cancel();
                     sliderFocus.requestFocus();
+                  },
+                  onPointerCancel: (event) {
+                    if (pointer.value != event.pointer) return;
+                    pointer.value = null;
+                    draft.value = null;
+                    editor.text = '$reading';
+                  },
+                  // M3E also ends a tap when a drag takes over. Submit only
+                  // after the release event and its gesture callbacks complete.
+                  onPointerUp: (event) {
+                    if (pointer.value != event.pointer) return;
+                    scheduleMicrotask(() {
+                      if (!context.mounted || pointer.value != event.pointer) {
+                        return;
+                      }
+                      pointer.value = null;
+                      final latest = draft.value;
+                      if (latest != null) commit(latest);
+                    });
                   },
                   child: M3ESlider(
                     size: M3ESliderSize.s,
@@ -387,7 +414,6 @@ class SiderListTile extends HookConsumerWidget {
                     max: maximum.toDouble(),
                     value: value.clamp(0, maximum.toDouble()),
                     onChanged: enabled ? preview : null,
-                    onChangeEnd: enabled ? commit : null,
                   ),
                 ),
               ),

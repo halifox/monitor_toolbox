@@ -1,6 +1,6 @@
 import 'dart:ffi' as ffi;
 import 'dart:isolate';
-import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 
 import 'package:ffi/ffi.dart';
@@ -43,7 +43,7 @@ final monitorEdidProvider = FutureProvider.family<EdidInfo?, int>(monitorEdid);
 /// 逻辑监视器列表提供者
 ///
 /// 枚举系统中所有的逻辑监视器，返回监视器句柄列表。
-/// 通过调用 Windows API EnumDisplayMonitors 遍历所有显示监视器。
+/// 通过调用 Windows API enumDisplayMonitors 遍历所有显示监视器。
 /// 每个逻辑监视器可能对应一个或多个物理监视器（如拼接屏）。
 ///
 /// 参数:
@@ -68,13 +68,13 @@ List<int> logicalMonitors(Ref ref) {
   try {
     final ffi.Pointer<ffi.NativeFunction<MonitorEnumProcNative>> ptr =
         callable.nativeFunction;
-    final int result = EnumDisplayMonitors(0, ffi.nullptr, ptr, 0);
+    final int result = enumDisplayMonitors(0, ffi.nullptr, ptr, 0);
     if (result == 0) {
       debugPrint(
-        '[Provider] logicalMonitors: 枚举失败, Win32 错误 ${GetLastError()}',
+        '[Provider] logicalMonitors: 枚举失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
-        'Failed to enumerate display monitors, Win32 error ${GetLastError()}.',
+        'Failed to enumerate display monitors, Win32 error ${getLastError()}.',
       );
     }
     debugPrint(
@@ -105,16 +105,16 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
   );
   return using((arena) {
     final ffi.Pointer<ffi.Uint32> countPointer = arena<ffi.Uint32>();
-    final int countResult = GetNumberOfPhysicalMonitorsFromHMONITOR(
+    final int countResult = getNumberOfPhysicalMonitorsFromHMonitor(
       hMonitor,
       countPointer,
     );
     if (countResult == 0) {
       debugPrint(
-        '[Provider] physicalMonitors: 获取物理监视器数量失败, Win32 错误 ${GetLastError()}',
+        '[Provider] physicalMonitors: 获取物理监视器数量失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
-        'Failed to get physical monitor count, Win32 error ${GetLastError()}.',
+        'Failed to get physical monitor count, Win32 error ${getLastError()}.',
       );
     }
     final int count = countPointer.value;
@@ -125,17 +125,17 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
     final ffi.Pointer<PhysicalMonitor> physicalArray = arena<PhysicalMonitor>(
       count,
     );
-    final int getResult = GetPhysicalMonitorsFromHMONITOR(
+    final int getResult = getPhysicalMonitorsFromHMonitor(
       hMonitor,
       count,
       physicalArray,
     );
     if (getResult == 0) {
       debugPrint(
-        '[Provider] physicalMonitors: 获取物理监视器信息失败, Win32 错误 ${GetLastError()}',
+        '[Provider] physicalMonitors: 获取物理监视器信息失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
-        'Failed to get physical monitor info, Win32 error ${GetLastError()}.',
+        'Failed to get physical monitor info, Win32 error ${getLastError()}.',
       );
     }
 
@@ -157,7 +157,7 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
 /// 逻辑监视器名称提供者
 ///
 /// 获取逻辑监视器的友好名称（显示设备描述字符串）。
-/// 通过 GetMonitorInfoW 获取设备名称，再通过 EnumDisplayDevicesW 获取设备描述。
+/// 通过 getMonitorInfoW 获取设备名称，再通过 enumDisplayDevicesW 获取设备描述。
 ///
 /// 参数:
 /// - [ref]: Riverpod 引用对象
@@ -174,13 +174,13 @@ String logicalMonitorName(Ref ref, int hMonitor) {
     final ffi.Pointer<MonitorInfoEx> monitorInfo = arena<MonitorInfoEx>();
     monitorInfo.ref.cbSize = ffi.sizeOf<MonitorInfoEx>();
 
-    final int result = GetMonitorInfoW(hMonitor, monitorInfo);
+    final int result = getMonitorInfoW(hMonitor, monitorInfo);
     if (result == 0) {
       debugPrint(
-        '[Provider] logicalMonitorName: 获取监视器信息失败, Win32 错误 ${GetLastError()}',
+        '[Provider] logicalMonitorName: 获取监视器信息失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
-        'Failed to get monitor info, Win32 error ${GetLastError()}.',
+        'Failed to get monitor info, Win32 error ${getLastError()}.',
       );
     }
 
@@ -196,7 +196,7 @@ String logicalMonitorName(Ref ref, int hMonitor) {
     final ffi.Pointer<Utf16> deviceNamePtr = deviceName.toNativeUtf16(
       allocator: arena,
     );
-    final int enumResult = EnumDisplayDevicesW(
+    final int enumResult = enumDisplayDevicesW(
       deviceNamePtr,
       0,
       displayDevice,
@@ -204,10 +204,10 @@ String logicalMonitorName(Ref ref, int hMonitor) {
     );
     if (enumResult == 0) {
       debugPrint(
-        '[Provider] logicalMonitorName: 枚举显示设备失败, Win32 错误 ${GetLastError()}',
+        '[Provider] logicalMonitorName: 枚举显示设备失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
-        'Failed to enumerate display devices, Win32 error ${GetLastError()}.',
+        'Failed to enumerate display devices, Win32 error ${getLastError()}.',
       );
     }
     final String displayName = wcharArrayToString(
@@ -237,16 +237,16 @@ Future<CapabilitiesInfo> monitorCapabilities(Ref ref, int handle) async {
   return await Isolate.run(() {
     return using((arena) {
       final ffi.Pointer<ffi.Uint32> lengthPointer = arena<ffi.Uint32>();
-      final int lengthResult = GetCapabilitiesStringLength(
+      final int lengthResult = getCapabilitiesStringLength(
         handle,
         lengthPointer,
       );
       if (lengthResult == 0 || lengthPointer.value == 0) {
         debugPrint(
-          '[Provider] monitorCapabilities: 读取 Capabilities 长度失败, Win32 错误 ${GetLastError()}',
+          '[Provider] monitorCapabilities: 读取 Capabilities 长度失败, Win32 错误 ${getLastError()}',
         );
         throw StateError(
-          'Failed to read capabilities length, Win32 error ${GetLastError()}.',
+          'Failed to read capabilities length, Win32 error ${getLastError()}.',
         );
       }
       final int length = lengthPointer.value;
@@ -254,17 +254,17 @@ Future<CapabilitiesInfo> monitorCapabilities(Ref ref, int handle) async {
         '[Provider] monitorCapabilities: Capabilities 字符串长度 = $length',
       );
       final ffi.Pointer<ffi.Int8> buffer = arena<ffi.Int8>(length);
-      final int capabilityResult = CapabilitiesRequestAndCapabilitiesReply(
+      final int capabilityResult = capabilitiesRequestAndCapabilitiesReply(
         handle,
         buffer,
         length,
       );
       if (capabilityResult == 0) {
         debugPrint(
-          '[Provider] monitorCapabilities: 读取 Capabilities 失败, Win32 错误 ${GetLastError()}',
+          '[Provider] monitorCapabilities: 读取 Capabilities 失败, Win32 错误 ${getLastError()}',
         );
         throw StateError(
-          'Failed to read capabilities, Win32 error ${GetLastError()}.',
+          'Failed to read capabilities, Win32 error ${getLastError()}.',
         );
       }
       final rawString = buffer.cast<Utf8>().toDartString();
@@ -301,7 +301,7 @@ Future<VcpReadResult> featureValue(Ref ref, int handle, int code) async {
       final ffi.Pointer<ffi.Uint32> codeType = arena<ffi.Uint32>();
       final ffi.Pointer<ffi.Uint32> currentValue = arena<ffi.Uint32>();
       final ffi.Pointer<ffi.Uint32> maximumValue = arena<ffi.Uint32>();
-      final int result = GetVCPFeatureAndVCPFeatureReply(
+      final int result = getVcpFeatureAndVcpFeatureReply(
         handle,
         code,
         codeType,
@@ -310,10 +310,10 @@ Future<VcpReadResult> featureValue(Ref ref, int handle, int code) async {
       );
       if (result == 0) {
         debugPrint(
-          '[Provider] featureValue: 读取 VCP 失败, code=0x${code.toRadixString(16)}, Win32 错误 ${GetLastError()}',
+          '[Provider] featureValue: 读取 VCP 失败, code=0x${code.toRadixString(16)}, Win32 错误 ${getLastError()}',
         );
         throw StateError(
-          'Failed to read VCP 0x${hex(code)}, Win32 error ${GetLastError()}.',
+          'Failed to read VCP 0x${hex(code)}, Win32 error ${getLastError()}.',
         );
       }
       debugPrint(
@@ -346,13 +346,13 @@ Future<void> setFeatureValue(Ref ref, int handle, int code, int value) async {
     '[Provider] setFeatureValue: 开始设置 VCP, handle=0x${handle.toRadixString(16)}, code=0x${code.toRadixString(16)}, value=0x${value.toRadixString(16)}',
   );
   await Isolate.run(() {
-    final int result = SetVCPFeature(handle, code, value);
+    final int result = setVcpFeature(handle, code, value);
     if (result == 0) {
       debugPrint(
-        '[Provider] setFeatureValue: 设置 VCP 失败, code=0x${code.toRadixString(16)}, Win32 错误 ${GetLastError()}',
+        '[Provider] setFeatureValue: 设置 VCP 失败, code=0x${code.toRadixString(16)}, Win32 错误 ${getLastError()}',
       );
       throw StateError(
-        'Failed to set VCP 0x${hex(code)}, Win32 error ${GetLastError()}.',
+        'Failed to set VCP 0x${hex(code)}, Win32 error ${getLastError()}.',
       );
     }
     debugPrint(
@@ -375,13 +375,13 @@ Future<void> saveMonitorSettings(Ref ref, int handle) async {
   debugPrint(
     '[Provider] saveMonitorSettings: 开始保存监视器设置, handle=0x${handle.toRadixString(16)}',
   );
-  final int result = SaveCurrentSettings(handle);
+  final int result = saveCurrentSettings(handle);
   if (result == 0) {
     debugPrint(
-      '[Provider] saveMonitorSettings: 保存失败, Win32 错误 ${GetLastError()}',
+      '[Provider] saveMonitorSettings: 保存失败, Win32 错误 ${getLastError()}',
     );
     throw StateError(
-      'Failed to save monitor settings, Win32 error ${GetLastError()}.',
+      'Failed to save monitor settings, Win32 error ${getLastError()}.',
     );
   }
   debugPrint('[Provider] saveMonitorSettings: 保存成功');
@@ -389,7 +389,7 @@ Future<void> saveMonitorSettings(Ref ref, int handle) async {
 
 /// 将 Windows 宽字符数组转换为 Dart 字符串（固定长度）
 ///
-/// 从 ffi.Array<ffi.Uint16> 读取固定长度（128 个字符）的宽字符数组，
+/// 从 `ffi.Array<ffi.Uint16>` 读取固定长度（128 个字符）的宽字符数组，
 /// 并转换为 Dart 字符串。遇到空字符（\0）时停止读取。
 /// 用于处理 Windows API 返回的固定大小字符串缓冲区。
 ///
@@ -411,7 +411,7 @@ String wcharArrayToString(ffi.Array<ffi.Uint16> values) {
 
 /// 将 Windows 宽字符数组转换为 Dart 字符串（自定义长度）
 ///
-/// 从 ffi.Array<ffi.Uint16> 读取指定长度的宽字符数组，
+/// 从 `ffi.Array<ffi.Uint16>` 读取指定长度的宽字符数组，
 /// 并转换为 Dart 字符串。遇到空字符（\0）时停止读取。
 /// 用于处理 Windows API 返回的可变大小字符串缓冲区。
 ///
@@ -482,7 +482,7 @@ EdidInfo? _readEdidFromRegistry(int hMonitor) {
     final ffi.Pointer<MonitorInfoEx> monitorInfo = arena<MonitorInfoEx>();
     monitorInfo.ref.cbSize = ffi.sizeOf<MonitorInfoEx>();
 
-    final int result = GetMonitorInfoW(hMonitor, monitorInfo);
+    final int result = getMonitorInfoW(hMonitor, monitorInfo);
     if (result == 0) {
       debugPrint('[Registry] _readEdidFromRegistry: 获取监视器信息失败');
       return null;
@@ -498,7 +498,7 @@ EdidInfo? _readEdidFromRegistry(int hMonitor) {
     final ffi.Pointer<Utf16> deviceNamePtr = deviceName.toNativeUtf16(
       allocator: arena,
     );
-    final int enumResult = EnumDisplayDevicesW(
+    final int enumResult = enumDisplayDevicesW(
       deviceNamePtr,
       0,
       displayDevice,
@@ -529,9 +529,9 @@ EdidInfo? _readEdidFromRegistry(int hMonitor) {
 /// 从设备 ID 读取 EDID 数据
 Uint8List? _readEdidFromDeviceId(String deviceID, Arena arena) {
   debugPrint('[Registry] _readEdidFromDeviceId: 开始读取, deviceID = $deviceID');
-  const int HKEY_LOCAL_MACHINE = 0x80000002;
-  const int KEY_READ = 0x20019;
-  const int ERROR_SUCCESS = 0;
+  const int hkeyLocalMachine = 0x80000002;
+  const int keyRead = 0x20019;
+  const int errorSuccess = 0;
 
   // 解析设备 ID，提取监视器类型和 ID
   final parts = deviceID.split('\\');
@@ -553,8 +553,8 @@ Uint8List? _readEdidFromDeviceId(String deviceID, Arena arena) {
   final ffi.Pointer<ffi.IntPtr> hKey = arena<ffi.IntPtr>();
 
   // 打开注册表项
-  int status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, pathPtr, 0, KEY_READ, hKey);
-  if (status != ERROR_SUCCESS) {
+  int status = regOpenKeyExW(hkeyLocalMachine, pathPtr, 0, keyRead, hKey);
+  if (status != errorSuccess) {
     debugPrint('[Registry] _readEdidFromDeviceId: 打开注册表项失败, status = $status');
     return null;
   }
@@ -565,7 +565,7 @@ Uint8List? _readEdidFromDeviceId(String deviceID, Arena arena) {
     final ffi.Pointer<ffi.Uint32> subKeyNameLength = arena<ffi.Uint32>();
     subKeyNameLength.value = 256;
 
-    status = RegEnumKeyExW(
+    status = regEnumKeyExW(
       hKey.value,
       0,
       subKeyName.cast<Utf16>(),
@@ -576,7 +576,7 @@ Uint8List? _readEdidFromDeviceId(String deviceID, Arena arena) {
       ffi.nullptr,
     );
 
-    if (status != ERROR_SUCCESS) {
+    if (status != errorSuccess) {
       debugPrint('[Registry] _readEdidFromDeviceId: 枚举子项失败, status = $status');
       return null;
     }
@@ -595,14 +595,14 @@ Uint8List? _readEdidFromDeviceId(String deviceID, Arena arena) {
     );
     final ffi.Pointer<ffi.IntPtr> hSubKey = arena<ffi.IntPtr>();
 
-    status = RegOpenKeyExW(
-      HKEY_LOCAL_MACHINE,
+    status = regOpenKeyExW(
+      hkeyLocalMachine,
       subKeyPathPtr,
       0,
-      KEY_READ,
+      keyRead,
       hSubKey,
     );
-    if (status != ERROR_SUCCESS) {
+    if (status != errorSuccess) {
       debugPrint('[Registry] _readEdidFromDeviceId: 打开子项失败, status = $status');
       return null;
     }
@@ -616,7 +616,7 @@ Uint8List? _readEdidFromDeviceId(String deviceID, Arena arena) {
       dataSize.value = 0;
 
       // 先获取数据大小
-      status = RegQueryValueExW(
+      status = regQueryValueExW(
         hSubKey.value,
         valueName,
         ffi.nullptr,
@@ -625,7 +625,7 @@ Uint8List? _readEdidFromDeviceId(String deviceID, Arena arena) {
         dataSize,
       );
 
-      if (status != ERROR_SUCCESS || dataSize.value == 0) {
+      if (status != errorSuccess || dataSize.value == 0) {
         debugPrint(
           '[Registry] _readEdidFromDeviceId: 查询 EDID 大小失败, status = $status, size = ${dataSize.value}',
         );
@@ -638,7 +638,7 @@ Uint8List? _readEdidFromDeviceId(String deviceID, Arena arena) {
 
       // 分配缓冲区并读取数据
       final ffi.Pointer<ffi.Uint8> buffer = arena<ffi.Uint8>(dataSize.value);
-      status = RegQueryValueExW(
+      status = regQueryValueExW(
         hSubKey.value,
         valueName,
         ffi.nullptr,
@@ -647,7 +647,7 @@ Uint8List? _readEdidFromDeviceId(String deviceID, Arena arena) {
         dataSize,
       );
 
-      if (status != ERROR_SUCCESS) {
+      if (status != errorSuccess) {
         debugPrint(
           '[Registry] _readEdidFromDeviceId: 读取 EDID 数据失败, status = $status',
         );
@@ -663,9 +663,9 @@ Uint8List? _readEdidFromDeviceId(String deviceID, Arena arena) {
       debugPrint('[Registry] _readEdidFromDeviceId: EDID 数据读取成功');
       return edidData;
     } finally {
-      RegCloseKey(hSubKey.value);
+      regCloseKey(hSubKey.value);
     }
   } finally {
-    RegCloseKey(hKey.value);
+    regCloseKey(hKey.value);
   }
 }

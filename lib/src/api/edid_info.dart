@@ -227,7 +227,7 @@ class EdidInfo {
         final int vTotal = vActive + vBlank;
         final double refreshRate = (pixelClockMHz * 1000000) / (hTotal * vTotal);
 
-        return '${hActive}x${vActive} at ${refreshRate.round()}Hz x 2';
+        return '${hActive}x$vActive at ${refreshRate.round()}Hz x 2';
       }
     }
 

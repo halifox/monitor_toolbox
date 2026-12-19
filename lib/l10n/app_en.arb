@@ -25,7 +25,7 @@
   "extensionBlocks": "Extension blocks",
   "rawData": "Raw data",
   "ddcciSupported": "Supported",
-  "commandInterface": "Command Interface",
+  "commandInterface": "Protocol details",
   "capabilitiesString": "Capabilities string",
   "controlCodesSupported": "Control codes supported",
   "monitorTimingSummary": "Horizontal {horizontal} Hz · Vertical {vertical} Hz · Status {status}",

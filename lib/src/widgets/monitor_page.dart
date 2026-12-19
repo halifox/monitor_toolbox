@@ -27,15 +27,27 @@ class MonitorPage extends HookWidget {
         initialIndex: initialSection,
         initialTabs: [
           Tab(
-            text: Text(l10n.monitorControlsTab),
+            text: Text(
+              l10n.monitorControlsTab,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             body: _scroll(MonitorControls(handle)),
           ),
           Tab(
-            text: Text(l10n.monitorInformationTab),
+            text: Text(
+              l10n.monitorInformationTab,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             body: _scroll(MonitorInformation(handle, logicalHandle)),
           ),
           Tab(
-            text: Text(l10n.monitorDiagnosticsTab),
+            text: Text(
+              l10n.monitorDiagnosticsTab,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             body: _scroll(AdvancedVcpPanel(handle, initiallyExpanded: true)),
           ),
         ],

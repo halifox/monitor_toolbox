@@ -150,8 +150,16 @@ class HomePage extends HookConsumerWidget {
                                       'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
                                     ),
                                     leading: const Icon(Icons.monitor),
-                                    title: Text(entry.name),
-                                    subtitle: Text(entry.subtitle),
+                                    title: Text(
+                                      entry.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      entry.subtitle,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                     selected:
                                         selected.id == entry.id && showDetail,
                                     onPressed: () {

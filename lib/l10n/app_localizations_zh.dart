@@ -78,7 +78,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ddcciSupported => '支持';
 
   @override
-  String get commandInterface => '命令接口';
+  String get commandInterface => '协议详情';
 
   @override
   String get capabilitiesString => '功能字符串';

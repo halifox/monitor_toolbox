@@ -112,4 +112,25 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('keeps labels and controls usable at a 320 logical pixel width', (
+    tester,
+  ) async {
+    await showWorkspace(tester, 320);
+    await tester.tap(displayTwo);
+    await tester.pumpAndSettle();
+    expect(find.text('Brightness'), findsOneWidget);
+    expect(find.text('Input source'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Device information'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Horizontal 67500 Hz'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Diagnostics'));
+    await tester.pumpAndSettle();
+    expect(code, findsOneWidget);
+    expect(value, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

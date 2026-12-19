@@ -234,7 +234,7 @@ abstract class AppLocalizations {
   /// No description provided for @commandInterface.
   ///
   /// In en, this message translates to:
-  /// **'Command Interface'**
+  /// **'Protocol details'**
   String get commandInterface;
 
   /// No description provided for @capabilitiesString.

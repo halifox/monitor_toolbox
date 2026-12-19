@@ -22,7 +22,7 @@
   "extensionBlocks": "扩展块",
   "rawData": "原始数据",
   "ddcciSupported": "支持",
-  "commandInterface": "命令接口",
+  "commandInterface": "协议详情",
   "capabilitiesString": "功能字符串",
   "controlCodesSupported": "支持的控制代码",
   "monitorTimingSummary": "水平 {horizontal} Hz · 垂直 {vertical} Hz · 状态 {status}",

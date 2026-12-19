@@ -78,7 +78,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ddcciSupported => 'Supported';
 
   @override
-  String get commandInterface => 'Command Interface';
+  String get commandInterface => 'Protocol details';
 
   @override
   String get capabilitiesString => 'Capabilities string';

@@ -88,6 +88,46 @@ class CurrentTimingTile extends ConsumerWidget {
   }
 }
 
+class _ControlRow extends StatelessWidget {
+  const _ControlRow({required this.title, required this.control});
+
+  final String title;
+  final Widget control;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked = constraints.maxWidth < 480;
+        return ListTile(
+          leading: const Icon(Icons.tune),
+          title: Text(title),
+          contentAlignment: stacked
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          subtitle: stacked
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: control,
+                  ),
+                )
+              : null,
+          trailing: stacked
+              ? null
+              : ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.58,
+                  ),
+                  child: control,
+                ),
+        );
+      },
+    );
+  }
+}
+
 class StaticTextListTile<T extends Object> extends StatelessWidget {
   const StaticTextListTile(
     this.title,
@@ -105,10 +145,9 @@ class StaticTextListTile<T extends Object> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return ListTile(
-      leading: const Icon(Icons.tune),
-      title: Text(title),
-      trailing: asyncData.when(
+    return _ControlRow(
+      title: title,
+      control: asyncData.when(
         data: (data) => data == null
             ? Text(l10n.noDataAvailable)
             : ConstrainedBox(
@@ -139,10 +178,9 @@ class SiderListTile extends HookConsumerWidget {
     final value =
         draft.value ?? vcpReadResult.value?.currentValue.toDouble() ?? 0;
     final enabled = vcpReadResult.hasValue && maximum > 0 && !write.pending;
-    return ListTile(
-      leading: const Icon(Icons.tune),
-      title: Text(title),
-      trailing: SizedBox(
+    return _ControlRow(
+      title: title,
+      control: SizedBox(
         width: 240,
         child: Slider(
           label: value.toStringAsFixed(0),
@@ -207,10 +245,9 @@ class ComboBoxListTile extends HookConsumerWidget {
       if (current != null && !options.containsKey(current))
         current: '0x${current.toRadixString(16).toUpperCase()}',
     }.entries;
-    return ListTile(
-      leading: const Icon(Icons.tune),
-      title: Text(title),
-      trailing: ComboBox<int>(
+    return _ControlRow(
+      title: title,
+      control: ComboBox<int>(
         placeholder: Text(
           l10n.unavailable,
           style: TextStyle(
@@ -279,47 +316,41 @@ class NumericListTile extends HookConsumerWidget {
       return null;
     }, [current]);
 
-    return ListTile(
-      leading: const Icon(Icons.tune),
-      title: Text(title),
-      trailing: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
+    return _ControlRow(
+      title: title,
+      control: Wrap(
+        spacing: 8,
+        runSpacing: 4,
         children: <Widget>[
           SizedBox(width: 130, child: TextBox(controller: controller)),
-          Padding(
-            padding: .symmetric(horizontal: 4),
-            child: FilledButton(
-              onPressed: canWrite
-                  ? () async {
-                      final value = int.tryParse(controller.text.trim());
-                      if (value == null) {
-                        displayInfoBar(
-                          context,
-                          builder: (_, close) => InfoBar(
-                            title: Text(l10n.vcpWriteFailed),
-                            severity: InfoBarSeverity.error,
-                          ),
-                        );
-                        return;
-                      }
-                      await write.submit(value);
-                      if (context.mounted && current != null) {
-                        final confirmed = ref
-                            .read(
-                              featureValueProvider((
-                                handle: handle,
-                                code: code,
-                              )),
-                            )
-                            .value;
-                        if (confirmed != null) {
-                          controller.text = transform(confirmed);
-                        }
+          FilledButton(
+            onPressed: canWrite
+                ? () async {
+                    final value = int.tryParse(controller.text.trim());
+                    if (value == null) {
+                      displayInfoBar(
+                        context,
+                        builder: (_, close) => InfoBar(
+                          title: Text(l10n.vcpWriteFailed),
+                          severity: InfoBarSeverity.error,
+                        ),
+                      );
+                      return;
+                    }
+                    await write.submit(value);
+                    if (context.mounted && current != null) {
+                      final confirmed = ref
+                          .read(
+                            featureValueProvider((handle: handle, code: code)),
+                          )
+                          .value;
+                      if (confirmed != null) {
+                        controller.text = transform(confirmed);
                       }
                     }
-                  : null,
-              child: Text(l10n.write),
-            ),
+                  }
+                : null,
+            child: Text(l10n.write),
           ),
         ],
       ),
@@ -353,21 +384,18 @@ class ActionListTile extends HookConsumerWidget {
         ref.watch(featureValueProvider((handle: handle, code: code))).hasValue,
       _ => false,
     };
-    return ListTile(
-      leading: const Icon(Icons.tune),
-      title: Text(title),
-      trailing: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
+    return _ControlRow(
+      title: title,
+      control: Wrap(
+        spacing: 8,
+        runSpacing: 4,
         children: <Widget>[
           ...options.entries.map((item) {
-            return Padding(
-              padding: .symmetric(horizontal: 4),
-              child: FilledButton(
-                onPressed: canWrite && !write.pending
-                    ? () => write.submit(item.key)
-                    : null,
-                child: Text(item.value),
-              ),
+            return FilledButton(
+              onPressed: canWrite && !write.pending
+                  ? () => write.submit(item.key)
+                  : null,
+              child: Text(item.value),
             );
           }),
         ],
@@ -396,10 +424,9 @@ class TextListTile extends HookConsumerWidget {
     final readResult = ref.watch(
       featureValueProvider((handle: handle, code: code)),
     );
-    return ListTile(
-      leading: const Icon(Icons.tune),
-      title: Text(title),
-      trailing: readResult.when(
+    return _ControlRow(
+      title: title,
+      control: readResult.when(
         data: (data) => Text(transform(data)),
         error: (error, _) => Text(l10n.unavailable),
         loading: () => const SizedBox(width: 140, child: ProgressBar()),

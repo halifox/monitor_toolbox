@@ -46,8 +46,8 @@ class MonitorControls extends ConsumerWidget {
               0x11: 'HDMI-1',
               0x12: 'HDMI-2',
             }, enabledValues: capabilitiesInfo?.vcpValues[0x60]),
-            if (capabilitiesInfo == null ||
-                capabilitiesInfo.vcpCodes.contains(0x62))
+            if (capabilitiesInfo?.vcpCodes.isNotEmpty != true ||
+                capabilitiesInfo!.vcpCodes.contains(0x62))
               SiderListTile(handle, 0x62, l10n.speakerVolume),
             if (capabilitiesInfo == null ||
                 capabilitiesInfo.vcpCodes.contains(0x8D))

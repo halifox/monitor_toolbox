@@ -25,4 +25,29 @@ void main() {
       expect(find.text(message), findsOneWidget);
     });
   }
+  testWidgets('keeps enumerating when one logical monitor fails', (
+    tester,
+  ) async {
+    final attempted = <int>[];
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          logicalMonitorsProvider.overrideWithValue(const [1, 2]),
+          physicalMonitorsProvider.overrideWith((ref, handle) {
+            attempted.add(handle);
+            if (handle == 1) throw StateError('monitor detached');
+            return const [];
+          }),
+        ],
+        child: const MonitorToolboxApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(attempted, [1, 2]);
+    expect(find.text('Unavailable'), findsOneWidget);
+  });
 }

@@ -66,7 +66,7 @@ final featureValueProvider =
         feature.code,
         version: capabilities?.mccsVersion,
       );
-      if (access == VcpAccess.writeOnly || access == VcpAccess.table) {
+      if (access != VcpAccess.readOnly && access != VcpAccess.readWrite) {
         throw UnsupportedError('VCP ${hex(feature.code)} has no scalar read');
       }
       if (!_canProbeVcp(feature.code, capabilities)) {
@@ -96,8 +96,7 @@ final writeVcpProvider = Provider((ref) {
       ref.read(monitorCapabilitiesProvider(handle).future),
     );
     final access = vcpAccess(code, version: capabilities?.mccsVersion);
-    if (access == VcpAccess.table ||
-        access == VcpAccess.readOnly ||
+    if ((access != VcpAccess.readWrite && access != VcpAccess.writeOnly) ||
         !_canProbeVcp(code, capabilities) ||
         (access == VcpAccess.writeOnly &&
             !(capabilities?.vcpCodes.contains(code) ?? false))) {

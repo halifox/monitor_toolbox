@@ -15,8 +15,9 @@ void main() {
     container = ProviderContainer.test(
       overrides: [
         monitorIoProvider.overrideWithValue((
-          capabilities: (_) async =>
-              CapabilitiesInfo.parse('(vcp(04 05 10 12 78 DF)mccs_ver(2.2))'),
+          capabilities: (_) async => CapabilitiesInfo.parse(
+            '(vcp(04 05 10 12 78 DF E0)mccs_ver(2.2))',
+          ),
           read: (handle, code) async {
             calls.add(('read', handle, code));
             return VcpReadResult(
@@ -68,6 +69,21 @@ void main() {
   });
 
   test(
+    'factory reset refreshes previously read codes only for the chosen monitor',
+    () async {
+      await container.read(
+        featureValueProvider((handle: 1, code: 0x10)).future,
+      );
+      await container.read(
+        featureValueProvider((handle: 2, code: 0x12)).future,
+      );
+      calls.clear();
+      await container.read(writeVcpProvider)(1, 0x04, 1);
+      expect(calls, [('write', 1, 0x04), ('read', 1, 0x10)]);
+    },
+  );
+
+  test(
     'table reads and read-only writes never reach the scalar transport',
     () async {
       await expectLater(
@@ -76,6 +92,10 @@ void main() {
       );
       await expectLater(
         container.read(writeVcpProvider)(1, 0xDF, 1),
+        throwsUnsupportedError,
+      );
+      await expectLater(
+        container.read(writeVcpProvider)(1, 0xE0, 1),
         throwsUnsupportedError,
       );
       expect(calls, isEmpty);

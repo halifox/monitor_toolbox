@@ -11,5 +11,7 @@ void main() {
     expect(vcpAccess(0x78), VcpAccess.table);
     expect(vcpAccess(0x60, version: '2.2'), VcpAccess.readWrite);
     expect(vcpAccess(0x60, version: '3.0'), VcpAccess.table);
+    expect(vcpAccess(0xA4, version: '2.2a'), VcpAccess.table);
+    expect(vcpAccess(0xE0), VcpAccess.unsupported);
   });
 }

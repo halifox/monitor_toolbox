@@ -231,11 +231,70 @@ abstract class AppLocalizations {
   /// **'MCCS compliance'**
   String get mccsCompliance;
 
-  /// No description provided for @commandLineEditor.
+  /// No description provided for @advancedVcp.
   ///
   /// In en, this message translates to:
-  /// **'Command-line editor'**
-  String get commandLineEditor;
+  /// **'Advanced VCP diagnostics'**
+  String get advancedVcp;
+
+  /// No description provided for @advancedVcpDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a scalar VCP request to this display, including codes absent from its capabilities list.'**
+  String get advancedVcpDescription;
+
+  /// No description provided for @advancedVcpCode.
+  ///
+  /// In en, this message translates to:
+  /// **'VCP code (hex)'**
+  String get advancedVcpCode;
+
+  /// No description provided for @advancedVcpValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Write value'**
+  String get advancedVcpValue;
+
+  /// No description provided for @advancedVcpRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get advancedVcpRead;
+
+  /// No description provided for @advancedVcpInvalidCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a hexadecimal code from 00 to FF.'**
+  String get advancedVcpInvalidCode;
+
+  /// No description provided for @advancedVcpInvalidValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a value from 0 to 65535, in decimal or with a 0x prefix.'**
+  String get advancedVcpInvalidValue;
+
+  /// No description provided for @advancedVcpRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'VCP request failed. {details}'**
+  String advancedVcpRequestFailed(String details);
+
+  /// No description provided for @advancedVcpReadResult.
+  ///
+  /// In en, this message translates to:
+  /// **'VCP {code} · Current {current} · Reported maximum {maximum} · Type {type}'**
+  String advancedVcpReadResult(
+    String code,
+    String current,
+    String maximum,
+    int type,
+  );
+
+  /// No description provided for @advancedVcpWriteResult.
+  ///
+  /// In en, this message translates to:
+  /// **'VCP {code} · Sent value {value}'**
+  String advancedVcpWriteResult(String code, String value);
 
   /// No description provided for @displayControl.
   ///

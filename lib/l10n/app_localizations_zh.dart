@@ -80,7 +80,45 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mccsCompliance => 'MCCS 兼容性';
 
   @override
-  String get commandLineEditor => '命令行编辑器';
+  String get advancedVcp => '高级 VCP 诊断';
+
+  @override
+  String get advancedVcpDescription => '向当前显示器发送标量 VCP 请求，可显式探测能力列表未列出的代码。';
+
+  @override
+  String get advancedVcpCode => 'VCP 代码（十六进制）';
+
+  @override
+  String get advancedVcpValue => '写入值';
+
+  @override
+  String get advancedVcpRead => '读取';
+
+  @override
+  String get advancedVcpInvalidCode => '请输入 00 至 FF 的十六进制代码。';
+
+  @override
+  String get advancedVcpInvalidValue => '请输入 0 至 65535 的十进制值，或带 0x 前缀的十六进制值。';
+
+  @override
+  String advancedVcpRequestFailed(String details) {
+    return 'VCP 请求失败。$details';
+  }
+
+  @override
+  String advancedVcpReadResult(
+    String code,
+    String current,
+    String maximum,
+    int type,
+  ) {
+    return 'VCP $code · 当前值 $current · 报告的最大值 $maximum · 类型 $type';
+  }
+
+  @override
+  String advancedVcpWriteResult(String code, String value) {
+    return 'VCP $code · 已发送值 $value';
+  }
 
   @override
   String get displayControl => '显示器控制';

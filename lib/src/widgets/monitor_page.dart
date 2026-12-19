@@ -2,6 +2,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/src/providers.dart';
+import 'package:monitor_toolbox/src/widgets/advanced_vcp_panel.dart';
 import 'package:monitor_toolbox/src/widgets/control_tiles.dart';
 import 'package:monitor_toolbox/src/widgets/soft_group.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
@@ -128,11 +129,7 @@ class MonitorPage extends HookConsumerWidget {
                         capabilitiesAsync,
                         (value) => value.mccsVersion,
                       ),
-                      StaticTextListTile(
-                        l10n.commandLineEditor,
-                        capabilitiesAsync,
-                        (value) => "",
-                      ),
+                      AdvancedVcpPanel(handle, key: ValueKey(handle)),
                     ],
                   ),
                   const SizedBox(height: 8),

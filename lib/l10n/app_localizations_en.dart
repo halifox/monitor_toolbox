@@ -80,7 +80,48 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mccsCompliance => 'MCCS compliance';
 
   @override
-  String get commandLineEditor => 'Command-line editor';
+  String get advancedVcp => 'Advanced VCP diagnostics';
+
+  @override
+  String get advancedVcpDescription =>
+      'Send a scalar VCP request to this display, including codes absent from its capabilities list.';
+
+  @override
+  String get advancedVcpCode => 'VCP code (hex)';
+
+  @override
+  String get advancedVcpValue => 'Write value';
+
+  @override
+  String get advancedVcpRead => 'Read';
+
+  @override
+  String get advancedVcpInvalidCode =>
+      'Enter a hexadecimal code from 00 to FF.';
+
+  @override
+  String get advancedVcpInvalidValue =>
+      'Enter a value from 0 to 65535, in decimal or with a 0x prefix.';
+
+  @override
+  String advancedVcpRequestFailed(String details) {
+    return 'VCP request failed. $details';
+  }
+
+  @override
+  String advancedVcpReadResult(
+    String code,
+    String current,
+    String maximum,
+    int type,
+  ) {
+    return 'VCP $code · Current $current · Reported maximum $maximum · Type $type';
+  }
+
+  @override
+  String advancedVcpWriteResult(String code, String value) {
+    return 'VCP $code · Sent value $value';
+  }
 
   @override
   String get displayControl => 'Display control';

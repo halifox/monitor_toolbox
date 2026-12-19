@@ -169,39 +169,48 @@ final writeVcpProvider = Provider((ref) {
 });
 
 /// Explicit scalar requests skip capability advertisement and enum filtering.
-final diagnosticVcpProvider = Provider((ref) {
-  final io = ref.watch(monitorIoProvider);
-  final queues = ref.watch(_monitorRequestQueuesProvider);
-  return (
-    read: (int handle, int code) async {
-      final access = _diagnosticVcpAccess(ref, handle, code);
-      if (access == VcpAccess.writeOnly || access == VcpAccess.table) {
-        throw UnsupportedError('VCP ${hex(code)} has no scalar read');
-      }
-      return queues.run(handle, () => io.read(handle, code));
-    },
-    write: (int handle, int code, int value) async {
-      final access = _diagnosticVcpAccess(ref, handle, code);
-      if (access == VcpAccess.readOnly || access == VcpAccess.table) {
-        throw UnsupportedError('VCP ${hex(code)} has no scalar write');
-      }
-      RangeError.checkValueInInterval(value, 0, 0xFFFF, 'value');
-      await queues.run(handle, () => io.write(handle, code, value));
-      if (!ref.mounted || code == 0x60 || code == 0xD6) return;
+final diagnosticVcpProvider =
+    Provider<
+      ({
+        Future<VcpReadResult> Function(int handle, int code) read,
+        Future<void> Function(int handle, int code, int value) write,
+      })
+    >((ref) {
+      final io = ref.watch(monitorIoProvider);
+      final queues = ref.watch(_monitorRequestQueuesProvider);
+      return (
+        read: (int handle, int code) async {
+          final access = _diagnosticVcpAccess(ref, handle, code);
+          if (access == VcpAccess.writeOnly || access == VcpAccess.table) {
+            throw UnsupportedError('VCP ${hex(code)} has no scalar read');
+          }
+          return queues.run(handle, () => io.read(handle, code));
+        },
+        write: (int handle, int code, int value) async {
+          final access = _diagnosticVcpAccess(ref, handle, code);
+          if (access == VcpAccess.readOnly || access == VcpAccess.table) {
+            throw UnsupportedError('VCP ${hex(code)} has no scalar write');
+          }
+          RangeError.checkValueInInterval(value, 0, 0xFFFF, 'value');
+          await queues.run(handle, () => io.write(handle, code, value));
+          if (!ref.mounted || code == 0x60 || code == 0xD6) return;
 
-      for (final affected in _vcpValuesAffectedByWrite(
-        ref,
-        handle,
-        code,
-        value,
-        access,
-      )) {
-        final cached = featureValueProvider((handle: handle, code: affected));
-        if (ref.read(cached.exists)) ref.invalidate(cached);
-      }
-    },
-  );
-});
+          for (final affected in _vcpValuesAffectedByWrite(
+            ref,
+            handle,
+            code,
+            value,
+            access,
+          )) {
+            final cached = featureValueProvider((
+              handle: handle,
+              code: affected,
+            ));
+            if (ref.read(cached.exists)) ref.invalidate(cached);
+          }
+        },
+      );
+    });
 
 VcpAccess _diagnosticVcpAccess(Ref ref, int handle, int code) {
   RangeError.checkValueInInterval(code, 0, 0xFF, 'code');

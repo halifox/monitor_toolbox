@@ -144,13 +144,13 @@ final writeVcpProvider = Provider((ref) {
     await queues.run(handle, () => io.write(handle, code, value));
     if (!ref.mounted || code == 0x60 || code == 0xD6) return false;
 
-    final affected = switch (code) {
-      0x04 || 0x06 || 0x08 || 0x0A => _activeVcpCodes(ref, handle),
-      0x05 => {0x10, 0x12},
-      0xB0 when value == 0x02 => _activeVcpCodes(ref, handle),
-      _ when access == VcpAccess.readWrite => {code},
-      _ => <int>{},
-    };
+    final affected = _vcpValuesAffectedByWrite(
+      ref,
+      handle,
+      code,
+      value,
+      access,
+    );
     var confirmed = false;
     await Future.wait(
       affected.map((affectedCode) async {
@@ -167,6 +167,64 @@ final writeVcpProvider = Provider((ref) {
     return confirmed;
   };
 });
+
+/// Explicit scalar requests skip capability advertisement and enum filtering.
+final diagnosticVcpProvider = Provider((ref) {
+  final io = ref.watch(monitorIoProvider);
+  final queues = ref.watch(_monitorRequestQueuesProvider);
+  return (
+    read: (int handle, int code) async {
+      final access = _diagnosticVcpAccess(ref, handle, code);
+      if (access == VcpAccess.writeOnly || access == VcpAccess.table) {
+        throw UnsupportedError('VCP ${hex(code)} has no scalar read');
+      }
+      return queues.run(handle, () => io.read(handle, code));
+    },
+    write: (int handle, int code, int value) async {
+      final access = _diagnosticVcpAccess(ref, handle, code);
+      if (access == VcpAccess.readOnly || access == VcpAccess.table) {
+        throw UnsupportedError('VCP ${hex(code)} has no scalar write');
+      }
+      RangeError.checkValueInInterval(value, 0, 0xFFFF, 'value');
+      await queues.run(handle, () => io.write(handle, code, value));
+      if (!ref.mounted || code == 0x60 || code == 0xD6) return;
+
+      for (final affected in _vcpValuesAffectedByWrite(
+        ref,
+        handle,
+        code,
+        value,
+        access,
+      )) {
+        final cached = featureValueProvider((handle: handle, code: affected));
+        if (ref.read(cached.exists)) ref.invalidate(cached);
+      }
+    },
+  );
+});
+
+VcpAccess _diagnosticVcpAccess(Ref ref, int handle, int code) {
+  RangeError.checkValueInInterval(code, 0, 0xFF, 'code');
+  final capabilities = monitorCapabilitiesProvider(handle);
+  final version = ref.read(capabilities.exists)
+      ? ref.read(capabilities).value?.mccsVersion
+      : null;
+  return vcpAccess(code, version: version);
+}
+
+Set<int> _vcpValuesAffectedByWrite(
+  Ref ref,
+  int handle,
+  int code,
+  int value,
+  VcpAccess access,
+) => switch (code) {
+  0x04 || 0x06 || 0x08 || 0x0A => _activeVcpCodes(ref, handle),
+  0x05 => {0x10, 0x12},
+  0xB0 when value == 0x02 => _activeVcpCodes(ref, handle),
+  _ when access == VcpAccess.readWrite => {code},
+  _ => <int>{},
+};
 
 Set<int> _activeVcpCodes(Ref ref, int handle) => ref.container
     .allProviders(family: featureValueProvider)
@@ -470,11 +528,12 @@ Future<VcpReadResult> _readVcp(int handle, int code) async {
         maximumValue,
       );
       if (result == 0) {
+        final error = getLastError();
         debugPrint(
-          '[Provider] featureValue: 读取 VCP 失败, code=0x${code.toRadixString(16)}, Win32 错误 ${getLastError()}',
+          '[Provider] featureValue: 读取 VCP 失败, code=0x${code.toRadixString(16)}, Win32 错误 $error',
         );
         throw StateError(
-          'Failed to read VCP 0x${hex(code)}, Win32 error ${getLastError()}.',
+          'Failed to read VCP 0x${hex(code)}, Win32 error $error.',
         );
       }
       debugPrint(
@@ -509,12 +568,11 @@ Future<void> _writeVcp(int handle, int code, int value) async {
   await Isolate.run(() {
     final int result = setVcpFeature(handle, code, value);
     if (result == 0) {
+      final error = getLastError();
       debugPrint(
-        '[Provider] setFeatureValue: 设置 VCP 失败, code=0x${code.toRadixString(16)}, Win32 错误 ${getLastError()}',
+        '[Provider] setFeatureValue: 设置 VCP 失败, code=0x${code.toRadixString(16)}, Win32 错误 $error',
       );
-      throw StateError(
-        'Failed to set VCP 0x${hex(code)}, Win32 error ${getLastError()}.',
-      );
+      throw StateError('Failed to set VCP 0x${hex(code)}, Win32 error $error.');
     }
     debugPrint(
       '[Provider] setFeatureValue: 设置成功, code=0x${code.toRadixString(16)}, value=0x${value.toRadixString(16)}',

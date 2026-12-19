@@ -1,6 +1,6 @@
 {
   "@@locale": "zh",
-  "appTitle": "PureDDCCI 控制中心",
+  "appTitle": "monitor_toolbox",
   "unknownMonitor": "未知显示器",
   "displayIdentification": "显示器识别",
   "manufacturerName": "制造商名称",

@@ -2,7 +2,7 @@
   <img src="assets/app_icon.png" 应用图标" width="128" />
 </p>
 
-# Monitor
+# monitor_toolbox
 
 一款基于 DDC/CI 协议的显示器硬件控制工具，支持通过软件直接调节亮度、色彩、几何参数等显示器设置，支持 Windows 平台。
 
@@ -55,8 +55,8 @@
 
 ```bash
 # 克隆仓库
-git clone https://github.com/halifox/monitor.git
-cd monitor
+git clone https://github.com/halifox/monitor.git monitor_toolbox
+cd monitor_toolbox
 
 # 安装依赖
 flutter pub get
@@ -71,11 +71,11 @@ flutter run -d windows
 flutter build windows --release
 
 # 构建便携版
-Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath Monitor_Portable_v1.0.0.zip
+Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath monitor_toolbox_Portable_v1.0.0.zip
 
 # 构建安装程序
 # 下载并安装 [Inno Setup](https://jrsoftware.org/isdl.php)
-# 生成的安装程序位于 `installer_output\PureDDCCI_Setup_v1.0.0.exe`
+# 生成的安装程序位于 `installer_output\monitor_toolbox_Setup_v1.0.0.exe`
 ISCC.exe ./installer.iss
 ```
 

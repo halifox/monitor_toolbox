@@ -2,9 +2,9 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/material.dart' show Icons, Theme;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:monitor/l10n/app_localizations.dart';
-import 'package:monitor/src/providers.dart';
-import 'package:monitor/src/api/vcp_read_result.dart';
+import 'package:monitor_toolbox/l10n/app_localizations.dart';
+import 'package:monitor_toolbox/src/providers.dart';
+import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
 
 class StaticTextListTile<T extends Object> extends StatelessWidget {
   const StaticTextListTile(

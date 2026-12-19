@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'PureDDCCI Control Center';
+  String get appTitle => 'monitor_toolbox';
 
   @override
   String get unknownMonitor => 'Unknown Monitor';

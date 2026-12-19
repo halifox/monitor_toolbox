@@ -3,22 +3,22 @@ import 'package:flutter/material.dart' hide Colors;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:monitor/src/providers.dart';
-import 'package:monitor/src/widgets/monitor_page.dart';
+import 'package:monitor_toolbox/src/providers.dart';
+import 'package:monitor_toolbox/src/widgets/monitor_page.dart';
 import 'l10n/app_localizations.dart';
 
 void main() {
-  runApp(const ProviderScope(child: PureDDCCIApp()));
+  runApp(const ProviderScope(child: MonitorToolboxApp()));
 }
 
-class PureDDCCIApp extends HookConsumerWidget {
-  const PureDDCCIApp({super.key});
+class MonitorToolboxApp extends HookConsumerWidget {
+  const MonitorToolboxApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return FluentApp(
       debugShowCheckedModeBanner: false,
-      title: 'PureDDCCI Control Center',
+      title: 'monitor_toolbox',
       theme: FluentThemeData(
         brightness: Brightness.dark,
         accentColor: Colors.blue,

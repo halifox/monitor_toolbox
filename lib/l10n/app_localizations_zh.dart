@@ -9,7 +9,7 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get appTitle => 'PureDDCCI 控制中心';
+  String get appTitle => 'monitor_toolbox';
 
   @override
   String get unknownMonitor => '未知显示器';

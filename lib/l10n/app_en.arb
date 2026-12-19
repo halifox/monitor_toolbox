@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appTitle": "PureDDCCI Control Center",
+  "appTitle": "monitor_toolbox",
   "@appTitle": {
     "description": "Application title"
   },

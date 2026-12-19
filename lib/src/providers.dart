@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 import 'package:ffi/ffi.dart';
-import 'package:monitor/src/api/vcp_read_result.dart';
+import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'api/ddc_bindings.dart';

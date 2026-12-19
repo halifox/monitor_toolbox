@@ -1,7 +1,7 @@
-#define MyAppName "Monitor"
+#define MyAppName "monitor_toolbox"
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "halifox"
-#define MyAppExeName "monitor.exe"
+#define MyAppExeName "monitor_toolbox.exe"
 #define MyAppId "{{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
 
 [Setup]

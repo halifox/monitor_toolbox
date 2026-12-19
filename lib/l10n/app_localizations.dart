@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// Application title
   ///
   /// In en, this message translates to:
-  /// **'PureDDCCI Control Center'**
+  /// **'monitor_toolbox'**
   String get appTitle;
 
   /// No description provided for @unknownMonitor.

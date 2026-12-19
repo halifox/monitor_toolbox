@@ -118,17 +118,32 @@ class MonitorPage extends HookConsumerWidget {
             M3ECard(
               variant: M3ECardVariant.filled,
               padding: const EdgeInsets.all(16),
-              child: Text(
-                'EDID   ${ref.watch(monitorEdidProvider(logicalHandle)).value?.manufacturerName ?? "—"}\nDDC model   ${caps.value?.model ?? "—"}\nMCCS   ${caps.value?.mccsVersion ?? "—"}',
-              ),
+              child: IdentityRows({
+                'EDID':
+                    ref
+                        .watch(monitorEdidProvider(logicalHandle))
+                        .value
+                        ?.manufacturerName ??
+                    '—',
+                'DDC model': caps.value?.model ?? '—',
+                'MCCS': caps.value?.mccsVersion ?? '—',
+              }),
             ),
-            M3EButton.tonal(
-              onPressed: () => onSectionChanged(30),
-              child: Text(t('查看设备信息 →', 'View details →')),
-            ),
-            M3EButton.tonal(
-              onPressed: () => onSectionChanged(40),
-              child: Text(t('高级 VCP →', 'Advanced VCP →')),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                M3EButton.tonal(
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: () => onSectionChanged(30),
+                  label: Text(t('查看设备信息', 'View details')),
+                ),
+                M3EButton.outlined(
+                  icon: const Icon(Icons.terminal),
+                  onPressed: () => onSectionChanged(40),
+                  label: Text(t('高级 VCP', 'Advanced VCP')),
+                ),
+              ],
             ),
           ],
         ),
@@ -179,13 +194,12 @@ class MonitorPage extends HookConsumerWidget {
               (i) => onSectionChanged(page * 10 + i),
               secondary: true,
             ),
-          const Divider(),
           Expanded(
             child: Focus(
               focusNode: bodyFocus,
               child: SingleChildScrollView(
                 key: PageStorageKey((handle, initialSection)),
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
@@ -240,6 +254,7 @@ class MonitorPage extends HookConsumerWidget {
               liveRegion: true,
               child: Text(
                 state.isEmpty ? 'DDC/CI   ·   ${labels[page]}' : state,
+                style: Theme.of(context).textTheme.bodySmall,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),

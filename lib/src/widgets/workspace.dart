@@ -130,3 +130,34 @@ class FieldLabel extends StatelessWidget {
     ],
   );
 }
+
+class IdentityRows extends StatelessWidget {
+  const IdentityRows(this.fields, {super.key});
+  final Map<String, String> fields;
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      spacing: 12,
+      children: [
+        for (final field in fields.entries)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 96,
+                child: Text(field.key, style: text.bodyMedium),
+              ),
+              Expanded(
+                child: Text(
+                  field.value,
+                  textAlign: TextAlign.end,
+                  style: text.titleSmall,
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}

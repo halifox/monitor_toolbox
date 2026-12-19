@@ -159,7 +159,7 @@ class SignalSummary extends ConsumerWidget {
           Text(context.tr('Windows 当前显示模式', 'Windows current mode')),
           Text(
             '${mode.width} × ${mode.height} · ${mode.hz > 1 ? mode.hz : "—"} Hz',
-            style: Theme.of(context).textTheme.titleLarge,
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
         ],
         if (details || mode == null) ...[
@@ -295,6 +295,7 @@ class SiderListTile extends HookConsumerWidget {
     final editor = useTextEditingController();
     final reading = vcpReadResult.value?.currentValue;
     final timer = useRef<Timer?>(null);
+    final focused = useState(false);
     final sliderFocus = useFocusNode(
       descendantsAreFocusable: false,
       canRequestFocus: enabled,
@@ -327,12 +328,13 @@ class SiderListTile extends HookConsumerWidget {
     return _ControlRow(
       title: title,
       control: Row(
+        spacing: 6,
         children: [
           Expanded(
             child: Focus(
               key: ValueKey('slider-$handle-$code'),
               focusNode: sliderFocus,
-
+              onFocusChange: (value) => focused.value = value,
               canRequestFocus: enabled,
               descendantsAreFocusable: false,
               onKeyEvent: (_, e) {
@@ -368,20 +370,25 @@ class SiderListTile extends HookConsumerWidget {
                 );
                 return KeyEventResult.handled;
               },
-              child: Listener(
-                onPointerDown: (_) {
-                  timer.value?.cancel();
-                  sliderFocus.requestFocus();
-                },
-                child: M3ESlider(
-                  enabled: enabled,
-                  semanticLabel: title,
-                  label: value.toStringAsFixed(0),
-                  min: 0,
-                  max: maximum.toDouble(),
-                  value: value.clamp(0, maximum.toDouble()),
-                  onChanged: enabled ? preview : null,
-                  onChangeEnd: enabled ? commit : null,
+              child: M3EFocusRing(
+                focused: focused.value,
+                radius: BorderRadius.circular(16),
+                child: Listener(
+                  onPointerDown: (_) {
+                    timer.value?.cancel();
+                    sliderFocus.requestFocus();
+                  },
+                  child: M3ESlider(
+                    size: M3ESliderSize.s,
+                    enabled: enabled,
+                    semanticLabel: title,
+                    label: value.toStringAsFixed(0),
+                    min: 0,
+                    max: maximum.toDouble(),
+                    value: value.clamp(0, maximum.toDouble()),
+                    onChanged: enabled ? preview : null,
+                    onChangeEnd: enabled ? commit : null,
+                  ),
                 ),
               ),
             ),

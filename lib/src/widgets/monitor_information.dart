@@ -104,6 +104,7 @@ class MonitorInformation extends HookConsumerWidget {
             TextField(
               focusNode: focus,
               decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
                 hintText: t('按名称或代码搜索 · Ctrl+F', 'Name or code · Ctrl+F'),
               ),
               onChanged: (v) => query.value = v.trim().toLowerCase(),
@@ -225,9 +226,11 @@ class MonitorInformation extends HookConsumerWidget {
           M3ECard(
             variant: M3ECardVariant.filled,
             padding: const EdgeInsets.all(16),
-            child: Text(
-              'Win32    $win32\nDDC model    ${cap?.model ?? "—"}\nEDID    ${info?.displayName ?? info?.manufacturerName ?? "—"}',
-            ),
+            child: IdentityRows({
+              'Win32': win32,
+              'DDC model': cap?.model ?? '—',
+              'EDID': info?.displayName ?? info?.manufacturerName ?? '—',
+            }),
           ),
           StaticTextListTile(
             l10n.manufacturerName,

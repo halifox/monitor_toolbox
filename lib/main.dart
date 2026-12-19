@@ -81,23 +81,22 @@ class HomePage extends HookConsumerWidget {
       onPressed: scan,
       label: Text(t('重新扫描显示器', 'Rescan displays')),
     );
-    Widget empty(String title) => Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            spacing: 16,
-            children: [
-              Text(title),
-              Text(
-                t(
-                  '请检查连接和 Windows 显示设置。',
-                  'Check the connection and Windows display settings.',
-                ),
+    Widget empty(String title) => Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          spacing: 16,
+          children: [
+            const Icon(Icons.desktop_access_disabled_outlined, size: 56),
+            Text(title, style: Theme.of(context).textTheme.headlineSmall),
+            Text(
+              t(
+                '请检查连接和 Windows 显示设置。',
+                'Check the connection and Windows display settings.',
               ),
-              scanButton,
-            ],
-          ),
+            ),
+            scanButton,
+          ],
         ),
       ),
     );
@@ -253,58 +252,63 @@ class HomePage extends HookConsumerWidget {
                       child: Visibility(
                         visible: wide || !showDetail,
                         maintainState: true,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                l10n.monitorListTitle,
-                                style: typography.titleLarge,
-                              ),
-                              const SizedBox(height: 8),
-                              Expanded(
-                                child: Focus(
-                                  focusNode: listFocus,
-                                  child: ListView(
-                                    key: const ValueKey('monitor-list'),
-                                    children: [
-                                      for (final entry in entries)
-                                        ListTile(
-                                          shape: const StadiumBorder(),
-                                          selectedTileColor: Theme.of(context)
-                                              .colorScheme
-                                              .secondaryContainer,
-                                          key: ValueKey(
-                                            'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
+                        child: Material(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerLow,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 24, 12, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  l10n.monitorListTitle,
+                                  style: typography.titleLarge,
+                                ),
+                                const SizedBox(height: 8),
+                                Expanded(
+                                  child: Focus(
+                                    focusNode: listFocus,
+                                    child: ListView(
+                                      key: const ValueKey('monitor-list'),
+                                      children: [
+                                        for (final entry in entries)
+                                          ListTile(
+                                            shape: const StadiumBorder(),
+                                            selectedTileColor: Theme.of(context)
+                                                .colorScheme
+                                                .secondaryContainer,
+                                            key: ValueKey(
+                                              'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
+                                            ),
+                                            leading: const Icon(
+                                              Icons.desktop_windows_outlined,
+                                            ),
+                                            title: Text(
+                                              entry.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            subtitle: Text(
+                                              entry.subtitle,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            selected:
+                                                selected.id == entry.id &&
+                                                showDetail,
+                                            onTap: () {
+                                              selectedId.value = entry.id;
+                                              narrowDetail.value = true;
+                                            },
                                           ),
-                                          leading: const Icon(
-                                            Icons.desktop_windows_outlined,
-                                          ),
-                                          title: Text(
-                                            entry.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          subtitle: Text(
-                                            entry.subtitle,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          selected:
-                                              selected.id == entry.id &&
-                                              showDetail,
-                                          onTap: () {
-                                            selectedId.value = entry.id;
-                                            narrowDetail.value = true;
-                                          },
-                                        ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                              scanButton,
-                            ],
+                                scanButton,
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -362,13 +366,6 @@ class HomePage extends HookConsumerWidget {
                             : const SizedBox.shrink(),
                       ),
                     ),
-                    if (wide)
-                      Positioned(
-                        left: listWidth,
-                        top: 0,
-                        bottom: 0,
-                        child: const VerticalDivider(width: 1),
-                      ),
                   ],
                 ),
               ),
@@ -426,7 +423,7 @@ class _DeviceHeader extends ConsumerWidget {
       builder: (context, box) {
         final compact = box.maxWidth < 510;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+          padding: const EdgeInsets.fromLTRB(20, 18, 16, 10),
           child: Row(
             spacing: 6,
             children: [
@@ -465,7 +462,8 @@ class _DeviceHeader extends ConsumerWidget {
                 if (!compact)
                   M3EButton.tonal(
                     onPressed: identify,
-                    child: Text(t('识别', 'Identify')),
+                    icon: const Icon(Icons.screen_search_desktop_outlined),
+                    label: Text(t('识别', 'Identify')),
                   ),
                 Tooltip(
                   message: t('刷新 · F5', 'Refresh · F5'),

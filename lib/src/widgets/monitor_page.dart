@@ -810,12 +810,6 @@ class MonitorPage extends HookConsumerWidget {
                         l10n.remoteProcedureCall,
                         (value) => "${value.currentValue}",
                       ),
-                      ActionListTile(
-                        handle,
-                        0x78,
-                        l10n.displayIdentificationOperation,
-                        {0x01: l10n.readEdidBlock},
-                      ),
                       ActionListTile(handle, 0x8B, l10n.tvChannelUpDown, {
                         0x01: l10n.increment,
                         0x02: l10n.decrement,

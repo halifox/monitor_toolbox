@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api/ddc_bindings.dart';
 import 'api/capabilities_info.dart';
 import 'api/edid_info.dart';
+import 'api/vcp_feature.dart';
 
 final logicalMonitorsProvider = Provider<List<int>>(logicalMonitors);
 
@@ -25,15 +26,48 @@ final monitorCapabilitiesProvider =
     FutureProvider.family<CapabilitiesInfo, int>(monitorCapabilities);
 
 final featureValueProvider =
-    FutureProvider.family<VcpReadResult, ({int handle, int code})>(
-      (ref, feature) => featureValue(ref, feature.handle, feature.code),
-    );
+    FutureProvider.family<VcpReadResult, ({int handle, int code})>((
+      ref,
+      feature,
+    ) async {
+      final capabilities = await ref
+          .watch(monitorCapabilitiesProvider(feature.handle).future)
+          .then<CapabilitiesInfo?>(
+            (value) => value,
+            onError: (Object _) => null,
+          );
+      final access = vcpAccess(
+        feature.code,
+        version: capabilities?.mccsVersion,
+      );
+      if (access == VcpAccess.writeOnly || access == VcpAccess.table) {
+        throw UnsupportedError('VCP ${hex(feature.code)} has no scalar read');
+      }
+      return featureValue(ref, feature.handle, feature.code);
+    }, retry: (_, _) => null);
 
 final setFeatureValueProvider = FutureProvider.autoDispose
-    .family<void, ({int handle, int code, int value})>(
-      (ref, feature) =>
-          setFeatureValue(ref, feature.handle, feature.code, feature.value),
-    );
+    .family<void, ({int handle, int code, int value})>((ref, feature) async {
+      final capabilities = await ref
+          .read(monitorCapabilitiesProvider(feature.handle).future)
+          .then<CapabilitiesInfo?>(
+            (value) => value,
+            onError: (Object _) => null,
+          );
+      final access = vcpAccess(
+        feature.code,
+        version: capabilities?.mccsVersion,
+      );
+      if (access == VcpAccess.table ||
+          access == VcpAccess.readOnly ||
+          (access == VcpAccess.writeOnly &&
+              !(capabilities?.vcpCodes.contains(feature.code) ?? false))) {
+        throw UnsupportedError(
+          'VCP ${hex(feature.code)} has no supported scalar write',
+        );
+      }
+      await setFeatureValue(ref, feature.handle, feature.code, feature.value);
+    }, retry: (_, _) => null);
 
 final saveMonitorSettingsProvider = FutureProvider.autoDispose
     .family<void, int>(saveMonitorSettings);

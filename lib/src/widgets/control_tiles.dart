@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
 import 'package:monitor_toolbox/src/providers.dart';
 import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
+import 'package:monitor_toolbox/src/api/vcp_feature.dart';
 
 class StaticTextListTile<T extends Object> extends StatelessWidget {
   const StaticTextListTile(
@@ -248,9 +249,15 @@ class ActionListTile extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final readResult = ref.watch(
-      featureValueProvider((handle: handle, code: code)),
-    );
+    final capabilities = ref.watch(monitorCapabilitiesProvider(handle));
+    final access = vcpAccess(code, version: capabilities.value?.mccsVersion);
+    final canWrite = switch (access) {
+      VcpAccess.writeOnly =>
+        capabilities.value?.vcpCodes.contains(code) ?? false,
+      VcpAccess.readWrite =>
+        ref.watch(featureValueProvider((handle: handle, code: code))).hasValue,
+      _ => false,
+    };
     return ListTile(
       leading: const Icon(Icons.tune),
       title: Text(title),
@@ -261,7 +268,7 @@ class ActionListTile extends HookConsumerWidget {
             return Padding(
               padding: .symmetric(horizontal: 4),
               child: FilledButton(
-                onPressed: readResult.hasValue
+                onPressed: canWrite
                     ? () async {
                         final value = item.key;
                         await ref.read(

@@ -147,10 +147,20 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
       );
       handles.add(raw.hPhysicalMonitor);
     }
+    final monitorHandles = List<int>.unmodifiable(handles);
+    ref.onDispose(() {
+      for (final handle in monitorHandles) {
+        if (destroyPhysicalMonitor(handle) == 0) {
+          debugPrint(
+            '[Provider] physicalMonitors: 释放物理监视器句柄失败, Win32 错误 ${getLastError()}',
+          );
+        }
+      }
+    });
     debugPrint(
-      '[Provider] physicalMonitors: 完成, 返回 ${handles.length} 个物理监视器句柄',
+      '[Provider] physicalMonitors: 完成, 返回 ${monitorHandles.length} 个物理监视器句柄',
     );
-    return handles;
+    return monitorHandles;
   });
 }
 

@@ -200,6 +200,7 @@ class MonitorPage extends HookConsumerWidget {
                     ),
                   if (caps.isLoading && page != 4) const ProgressBar(),
                   content,
+                  if (page == 2 && sub == 2) _WindowsSave(handle),
                 ],
               ),
             ),
@@ -267,4 +268,50 @@ class _Navigation extends StatelessWidget {
       );
     },
   );
+}
+
+class _WindowsSave extends ConsumerWidget {
+  const _WindowsSave(this.handle);
+  final int handle;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tr;
+    final key = busyProvider((handle, -1));
+    final pending = ref.watch(key);
+    return Expander(
+      header: Text(t('其他保存方式', 'Other save methods')),
+      content: Wrap(
+        spacing: 12,
+        children: [
+          const Text('Windows · SaveCurrentSettings'),
+          Button(
+            onPressed: pending
+                ? null
+                : () async {
+                    final lock = ref.read(key.notifier);
+                    final status = ref.read(statusProvider(handle).notifier);
+                    final ok = t(
+                      'Windows 保存命令已发送',
+                      'Windows save command sent',
+                    );
+                    final failed = t('保存失败', 'Save failed');
+                    lock.state = true;
+                    try {
+                      ref.invalidate(saveMonitorSettingsProvider(handle));
+                      await ref.read(
+                        saveMonitorSettingsProvider(handle).future,
+                      );
+                      if (status.mounted) status.state = ok;
+                    } catch (e) {
+                      if (status.mounted) status.state = '$failed · $e';
+                    } finally {
+                      if (lock.mounted) lock.state = false;
+                    }
+                  },
+            child: Text(pending ? '…' : t('保存到显示器', 'Save to display')),
+          ),
+        ],
+      ),
+    );
+  }
 }

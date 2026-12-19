@@ -1,3 +1,5 @@
+import 'src/widgets/workspace.dart';
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -236,12 +238,15 @@ class HomePage extends HookConsumerWidget {
                                 key: ValueKey(selected.id),
                                 child: selected.id.physical == null
                                     ? Center(child: Text(l10n.unavailable))
-                                    : MonitorPage(
-                                        selected.id.physical!,
-                                        selected.id.logical,
-                                        initialSection: selectedSection.value,
-                                        onSectionChanged: (index) =>
-                                            selectedSection.value = index,
+                                    : Target(
+                                        '${selected.name} · ${selected.subtitle}',
+                                        child: MonitorPage(
+                                          selected.id.physical!,
+                                          selected.id.logical,
+                                          initialSection: selectedSection.value,
+                                          onSectionChanged: (index) =>
+                                              selectedSection.value = index,
+                                        ),
                                       ),
                               ),
                             ],

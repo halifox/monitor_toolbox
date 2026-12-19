@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -7,50 +9,98 @@ import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
 import 'package:monitor_toolbox/src/api/vcp_feature.dart';
 import 'package:monitor_toolbox/src/api/capabilities_info.dart';
 
-({bool pending, Future<void> Function(int value, {int? maximum}) submit})
+import 'workspace.dart';
+
+import 'package:flutter/services.dart';
+
+({
+  bool pending,
+  Future<void> Function(int value, {int? maximum, String? action}) submit,
+})
 _useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
-  final pending = useState(false);
-  final l10n = AppLocalizations.of(context)!;
+  final key = busyProvider((handle, code));
+  final pending = ref.watch(key);
+  final t = context.tr;
   return (
-    pending: pending.value,
-    submit: (value, {maximum}) async {
-      if (pending.value) return;
-      pending.value = true;
+    pending: pending,
+    submit: (value, {maximum, action}) async {
+      if (ref.read(key)) return;
+      if (action != null &&
+          !await confirmRequest(context, handle, code, value, action)) {
+        return;
+      }
+      if (!context.mounted || ref.read(key)) return;
+      final lock = ref.read(key.notifier);
+      final status = ref.read(statusProvider(handle).notifier);
+      final id = '0x${hex(code)} → $value';
+      lock.state = true;
+      status.state = '$id · ${t("正在写入", "Writing…")}';
+      final ok = t('回读已确认', 'Confirmed');
+      final sent = t('命令已发送，未确认', 'Sent, unverified');
+      final lost = t('已写入，回读失败', 'Written, readback failed');
+      final different = t('设备返回', 'Device returned');
+      final failed = t('写入失败', 'Write failed');
       try {
-        final confirmed = await ref.read(writeVcpProvider)(
+        final result = await ref.read(writeVcpProvider)(
           handle,
           code,
           value,
           maximum: maximum,
         );
-        if (context.mounted && confirmed.outcome != WriteOutcome.confirmed) {
-          displayInfoBar(
-            context,
-            builder: (_, close) => InfoBar(title: Text(l10n.vcpCommandSent)),
-          );
-        }
-      } catch (_) {
-        if (context.mounted) {
-          displayInfoBar(
-            context,
-            builder: (_, close) => InfoBar(
-              title: Text(l10n.vcpWriteFailed),
-              severity: InfoBarSeverity.error,
-            ),
-          );
-        }
+        if (!status.mounted) return;
+        final message = switch (result.outcome) {
+          WriteOutcome.confirmed => ok,
+          WriteOutcome.sent => sent,
+          WriteOutcome.mismatch => '$different ${result.actual}',
+          WriteOutcome.readFailed => '$lost · ${result.error}',
+        };
+        status.state = '$id · $message';
+      } catch (e) {
+        if (status.mounted) status.state = '$id · $failed · $e';
       } finally {
-        if (context.mounted) pending.value = false;
+        if (lock.mounted) lock.state = false;
       }
     },
   );
 }
 
+Widget? readProblem(
+  BuildContext context,
+  WidgetRef ref,
+  int handle,
+  int code,
+  String title,
+  AsyncValue<VcpReadResult>? data,
+) {
+  if (data == null) return null;
+  if (data.hasError) {
+    return _ControlRow(
+      title: title,
+      control: Wrap(
+        children: [
+          Text(context.tr('读取失败', 'Read failed')),
+          Tooltip(
+            message: data.error.toString(),
+            child: Button(
+              onPressed: () => ref.invalidate(
+                featureValueProvider((handle: handle, code: code)),
+              ),
+              child: Text(context.tr('重试', 'Retry')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+  if (!data.hasValue) {
+    return _ControlRow(title: title, control: const ProgressBar());
+  }
+  return null;
+}
+
 class SupportedVcpCodesTile extends StatelessWidget {
   const SupportedVcpCodesTile(this.capabilities, {super.key});
-
   final AsyncValue<CapabilitiesInfo> capabilities;
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -69,9 +119,7 @@ class SupportedVcpCodesTile extends StatelessWidget {
 
 class CurrentTimingTile extends ConsumerWidget {
   const CurrentTimingTile(this.handle, {super.key});
-
   final int handle;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
@@ -89,10 +137,8 @@ class CurrentTimingTile extends ConsumerWidget {
 
 class _ControlRow extends StatelessWidget {
   const _ControlRow({required this.title, required this.control});
-
   final String title;
   final Widget control;
-
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -134,12 +180,10 @@ class StaticTextListTile<T extends Object> extends StatelessWidget {
     super.key,
     this.style,
   });
-
   final String title;
   final AsyncValue<T?> asyncData;
   final String Function(T value) transform;
   final TextStyle? style;
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -161,11 +205,9 @@ class StaticTextListTile<T extends Object> extends StatelessWidget {
 
 class SiderListTile extends HookConsumerWidget {
   const SiderListTile(this.handle, this.code, this.title, {super.key});
-
   final int handle;
   final int code;
   final String title;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = useState<double?>(null);
@@ -176,23 +218,108 @@ class SiderListTile extends HookConsumerWidget {
     final value =
         draft.value ?? vcpReadResult.value?.currentValue.toDouble() ?? 0;
     final enabled = vcpReadResult.hasValue && maximum > 0 && !write.pending;
+    final problem = readProblem(
+      context,
+      ref,
+      handle,
+      code,
+      title,
+      vcpReadResult,
+    );
+    final editor = useTextEditingController();
+    final reading = vcpReadResult.value?.currentValue;
+    final timer = useRef<Timer?>(null);
+    useEffect(() {
+      editor.text = reading?.toString() ?? '';
+      return () => timer.value?.cancel();
+    }, [reading, write.pending, enabled]);
+    if (problem != null) return problem;
+    void preview(double v) {
+      draft.value = v;
+      editor.text = v.round().toString();
+    }
+
+    Future<void> commit(double v) async {
+      timer.value?.cancel();
+      await write.submit(v.round(), maximum: maximum);
+      if (context.mounted) {
+        draft.value = null;
+        editor.text = ref.read(provider).value?.currentValue.toString() ?? '';
+      }
+    }
+
+    if (!enabled && maximum <= 0) {
+      return _ControlRow(title: title, control: Text('$reading / $maximum'));
+    }
     return _ControlRow(
       title: title,
-      control: SizedBox(
-        width: 240,
-        child: Slider(
-          label: value.toStringAsFixed(0),
-          min: 0,
-          max: maximum.toDouble(),
-          value: value.clamp(0, maximum.toDouble()),
-          onChanged: enabled ? (value) => draft.value = value : null,
-          onChangeEnd: enabled
-              ? (value) async {
-                  await write.submit(value.round(), maximum: maximum);
-                  if (context.mounted) draft.value = null;
+      control: Row(
+        children: [
+          Expanded(
+            child: Focus(
+              onKeyEvent: (_, e) {
+                if (e is KeyUpEvent || !enabled) return KeyEventResult.ignored;
+                final key = e.logicalKey;
+                if (![
+                  LogicalKeyboardKey.arrowRight,
+                  LogicalKeyboardKey.arrowLeft,
+                  LogicalKeyboardKey.arrowUp,
+                  LogicalKeyboardKey.arrowDown,
+                ].contains(key)) {
+                  return KeyEventResult.ignored;
                 }
-              : null,
-        ),
+                final delta =
+                    key == LogicalKeyboardKey.arrowRight ||
+                        key == LogicalKeyboardKey.arrowUp
+                    ? 1
+                    : -1;
+                final next = (value + delta).clamp(0, maximum).toDouble();
+                preview(next);
+                timer.value?.cancel();
+                timer.value = Timer(
+                  const Duration(milliseconds: 300),
+                  () => commit(next),
+                );
+                return KeyEventResult.handled;
+              },
+              child: Slider(
+                label: value.toStringAsFixed(0),
+                min: 0,
+                max: maximum.toDouble(),
+                value: value.clamp(0, maximum.toDouble()),
+                onChanged: enabled ? preview : null,
+                onChangeEnd: enabled ? commit : null,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 68,
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): () {
+                  editor.text = '$reading';
+                  draft.value = null;
+                  timer.value?.cancel();
+                },
+              },
+              child: TextBox(
+                controller: editor,
+                enabled: enabled,
+                onSubmitted: (s) {
+                  final n = int.tryParse(s);
+                  if (n == null || n < 0 || n > maximum) {
+                    editor.text = '$reading';
+                    ref.read(statusProvider(handle).notifier).state =
+                        '0 – $maximum';
+                    return;
+                  }
+                  commit(n.toDouble());
+                },
+              ),
+            ),
+          ),
+          Text(' / $maximum'),
+        ],
       ),
     );
   }
@@ -207,17 +334,14 @@ class ComboBoxListTile extends HookConsumerWidget {
     super.key,
     this.enabledValues,
   });
-
   final int handle;
   final int code;
   final String title;
   final Map<int, String> options;
   final Set<int>? enabledValues;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-
     final write = _useVcpWrite(context, ref, handle, code);
     final capabilities = ref.watch(monitorCapabilitiesProvider(handle)).value;
     final access = vcpAccess(code, version: capabilities?.mccsVersion);
@@ -225,6 +349,7 @@ class ComboBoxListTile extends HookConsumerWidget {
     final readResult = writeOnly
         ? null
         : ref.watch(featureValueProvider((handle: handle, code: code)));
+    final problem = readProblem(context, ref, handle, code, title, readResult);
     final canWrite =
         !write.pending &&
         switch (access) {
@@ -234,6 +359,9 @@ class ComboBoxListTile extends HookConsumerWidget {
         };
     final allowed = enabledValues ?? capabilities?.vcpValues[code];
     final current = readResult?.value?.currentValue;
+    final staged = useState<int?>(null);
+    final risky = const {0x60, 0xD0, 0xD6}.contains(code);
+    if (problem != null) return problem;
     final optionEntries = <int, String>{
       ...options,
       if (allowed != null)
@@ -245,29 +373,59 @@ class ComboBoxListTile extends HookConsumerWidget {
     }.entries;
     return _ControlRow(
       title: title,
-      control: ComboBox<int>(
-        placeholder: Text(
-          l10n.unavailable,
-          style: TextStyle(
-            color: FluentTheme.of(context).inactiveColor
-                .withValues(alpha: 0.38),
+      control: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          if (risky)
+            Text(
+              '${context.tr("当前", "Current")} · ${options[current] ?? current ?? "—"}',
+            ),
+          ComboBox<int>(
+            placeholder: Text(
+              l10n.unavailable,
+              style: TextStyle(
+                color: FluentTheme.of(context).inactiveColor
+                    .withValues(alpha: 0.38),
+              ),
+            ),
+            value: staged.value ?? current,
+            onChanged: canWrite
+                ? (value) async {
+                    if (risky) {
+                      staged.value = value;
+                    } else if (value != null) {
+                      await write.submit(value);
+                    }
+                  }
+                : null,
+            items: optionEntries.map((entry) {
+              final bool isEnabled =
+                  allowed == null ||
+                  allowed.isEmpty ||
+                  allowed.contains(entry.key);
+              return ComboBoxItem<int>(
+                value: entry.key,
+                enabled: canWrite && isEnabled,
+                child: Text(entry.value),
+              );
+            }).toList(),
           ),
-        ),
-        value: current,
-        onChanged: canWrite
-            ? (value) async {
-                if (value != null) await write.submit(value);
-              }
-            : null,
-        items: optionEntries.map((entry) {
-          final bool isEnabled =
-              allowed == null || allowed.isEmpty || allowed.contains(entry.key);
-          return ComboBoxItem<int>(
-            value: entry.key,
-            enabled: canWrite && isEnabled,
-            child: Text(entry.value),
-          );
-        }).toList(),
+          if (risky)
+            Button(
+              onPressed: canWrite && staged.value != null
+                  ? () async {
+                      final target = staged.value!;
+                      await write.submit(
+                        target,
+                        action: '$title → ${options[target] ?? target}',
+                      );
+                      if (context.mounted) staged.value = null;
+                    }
+                  : null,
+              child: Text(context.tr('应用…', 'Apply…')),
+            ),
+        ],
       ),
     );
   }
@@ -281,15 +439,12 @@ class NumericListTile extends HookConsumerWidget {
     super.key,
     this.transform = defaultTransform,
   });
-
   final int handle;
   final int code;
   final String title;
   final String Function(VcpReadResult) transform;
-
   static String defaultTransform(VcpReadResult value) =>
       value.currentValue.toString();
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
@@ -300,6 +455,7 @@ class NumericListTile extends HookConsumerWidget {
     final readResult = access == VcpAccess.writeOnly
         ? null
         : ref.watch(featureValueProvider((handle: handle, code: code)));
+    final problem = readProblem(context, ref, handle, code, title, readResult);
     final canWrite =
         !write.pending &&
         switch (access) {
@@ -307,13 +463,12 @@ class NumericListTile extends HookConsumerWidget {
           VcpAccess.readWrite => readResult?.hasValue ?? false,
           _ => false,
         };
-
     final current = readResult?.value;
     useEffect(() {
       if (current != null) controller.text = transform(current);
       return null;
     }, [current]);
-
+    if (problem != null) return problem;
     return _ControlRow(
       title: title,
       control: Wrap(
@@ -364,12 +519,10 @@ class ActionListTile extends HookConsumerWidget {
     this.options, {
     super.key,
   });
-
   final int handle;
   final int code;
   final String title;
   final Map<int, String> options;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final write = _useVcpWrite(context, ref, handle, code);
@@ -382,16 +535,42 @@ class ActionListTile extends HookConsumerWidget {
         ref.watch(featureValueProvider((handle: handle, code: code))).hasValue,
       _ => false,
     };
+    final allowed = capabilities.value?.vcpValues[code];
+    if (access == VcpAccess.readWrite) {
+      final read = ref.watch(
+        featureValueProvider((handle: handle, code: code)),
+      );
+      final problem = readProblem(context, ref, handle, code, title, read);
+      if (problem != null) return problem;
+    }
     return _ControlRow(
       title: title,
       control: Wrap(
         spacing: 8,
         runSpacing: 4,
         children: <Widget>[
+          if (code == 0x8D)
+            Text(
+              options[ref
+                      .watch(featureValueProvider((handle: handle, code: code)))
+                      .value
+                      ?.currentValue] ??
+                  '—',
+            ),
           ...options.entries.map((item) {
-            return FilledButton(
-              onPressed: canWrite && !write.pending
-                  ? () => write.submit(item.key)
+            return Button(
+              onPressed:
+                  canWrite &&
+                      !write.pending &&
+                      (allowed == null ||
+                          allowed.isEmpty ||
+                          allowed.contains(item.key))
+                  ? () => write.submit(
+                      item.key,
+                      action: const {1, 4, 5, 6, 8, 10, 0xB0}.contains(code)
+                          ? '$title · ${item.value}'
+                          : null,
+                    )
                   : null,
               child: Text(item.value),
             );
@@ -410,18 +589,18 @@ class TextListTile extends HookConsumerWidget {
     this.transform, {
     super.key,
   });
-
   final int handle;
   final int code;
   final String title;
   final String Function(VcpReadResult value) transform;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final readResult = ref.watch(
       featureValueProvider((handle: handle, code: code)),
     );
+    final problem = readProblem(context, ref, handle, code, title, readResult);
+    if (problem != null) return problem;
     return _ControlRow(
       title: title,
       control: readResult.when(

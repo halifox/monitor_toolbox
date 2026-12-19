@@ -50,3 +50,62 @@ class Pair extends StatelessWidget {
           ),
   );
 }
+
+class Target extends InheritedWidget {
+  const Target(this.label, {required super.child, super.key});
+  final String label;
+  static String of(BuildContext context, int handle) =>
+      context.getInheritedWidgetOfExactType<Target>()?.label ?? '#$handle';
+  @override
+  bool updateShouldNotify(Target oldWidget) => label != oldWidget.label;
+}
+
+Future<bool> confirmRequest(
+  BuildContext context,
+  int handle,
+  int code,
+  int value,
+  String action,
+) async {
+  final t = context.tr;
+  final warning = switch (code) {
+    0x60 || 0xD0 || 0xD6 => t(
+      '画面或连接可能中断。可能需要实体按键恢复。',
+      'Video or control may disconnect. You may need the monitor buttons to recover.',
+    ),
+    0x04 ||
+    0x05 ||
+    0x06 ||
+    0x08 ||
+    0x0A ||
+    0xB0 when code != 0xB0 || value == 2 => t(
+      '自定义设置可能丢失，应用没有可撤销的备份。',
+      'Custom settings may be lost. There is no undo backup.',
+    ),
+    _ => t('请核对设备和目标值。', 'Check the target and value before continuing.'),
+  };
+  final target = Target.of(context, handle);
+  final accepted = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => ContentDialog(
+      title: Text(action),
+      content: Text(
+        '$target\nVCP 0x${code.toRadixString(16).padLeft(2, "0").toUpperCase()} → $value (0x${value.toRadixString(16).toUpperCase()})\n\n$warning',
+      ),
+      actions: [
+        Button(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(t('确认执行', 'Confirm')),
+        ),
+        Button(
+          autofocus: true,
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(t('取消', 'Cancel')),
+        ),
+      ],
+    ),
+  );
+  return accepted == true &&
+      context.mounted &&
+      target == Target.of(context, handle);
+}

@@ -99,7 +99,6 @@ class _ControlRow extends StatelessWidget {
       builder: (context, constraints) {
         final stacked = constraints.maxWidth < 480;
         return ListTile(
-          leading: const Icon(FluentIcons.settings),
           title: Text(title),
           contentAlignment: stacked
               ? CrossAxisAlignment.start

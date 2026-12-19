@@ -196,7 +196,7 @@ class MonitorPage extends HookConsumerWidget {
                       onChanged: (v) =>
                           ref.read(showMissingProvider(handle).notifier).state =
                               v ?? false,
-                      content: Text(t('显示未提供项', 'Show unavailable items')),
+                      content: Text(t('显示未提供项', 'Show unavailable')),
                     ),
                   if (caps.isLoading && page != 4) const ProgressBar(),
                   content,
@@ -237,15 +237,18 @@ class _Navigation extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       if (secondary && box.maxWidth < 540) {
-        return ComboBox<int>(
-          value: index,
-          items: [
-            for (int i = 0; i < labels.length; i++)
-              ComboBoxItem(value: i, child: Text(labels[i])),
-          ],
-          onChanged: (i) {
-            if (i != null) select(i);
-          },
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: ComboBox<int>(
+            value: index,
+            items: [
+              for (int i = 0; i < labels.length; i++)
+                ComboBoxItem(value: i, child: Text(labels[i])),
+            ],
+            onChanged: (i) {
+              if (i != null) select(i);
+            },
+          ),
         );
       }
       return Padding(

@@ -346,11 +346,61 @@ class HomePage extends HookConsumerWidget {
                                           ],
                                         ),
                                       ),
-                                      if (device != null)
-                                        IconButton(
-                                          icon: const Icon(FluentIcons.refresh),
-                                          onPressed: refresh,
+                                      if (device != null) ...[
+                                        Tooltip(
+                                          message: t(
+                                            '识别显示器',
+                                            'Identify display',
+                                          ),
+                                          child: IconButton(
+                                            icon: const Icon(
+                                              FluentIcons.screen,
+                                            ),
+                                            onPressed: () async {
+                                              final state = ref.read(
+                                                statusProvider(device).notifier,
+                                              );
+                                              final shared =
+                                                  entries
+                                                      .where(
+                                                        (e) =>
+                                                            e.id.logical ==
+                                                            selected.id.logical,
+                                                      )
+                                                      .length >
+                                                  1;
+                                              final label = shared
+                                                  ? t(
+                                                      '仅能识别逻辑屏幕',
+                                                      'Logical display only',
+                                                    )
+                                                  : '${selected.subtitle.split(" · ").first}  ${selected.name}';
+                                              state.state = label;
+                                              try {
+                                                await const MethodChannel(
+                                                  'monitor_toolbox/identity',
+                                                ).invokeMethod<void>(
+                                                  'identify',
+                                                  [selected.id.logical, label],
+                                                );
+                                              } catch (e) {
+                                                if (state.mounted) {
+                                                  state.state = e.toString();
+                                                }
+                                              }
+                                            },
+                                          ),
                                         ),
+                                        Tooltip(
+                                          message: t('刷新 · F5', 'Refresh · F5'),
+                                          child: IconButton(
+                                            icon: const Icon(
+                                              FluentIcons.refresh,
+                                            ),
+                                            onPressed: refresh,
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),

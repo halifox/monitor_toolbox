@@ -4,6 +4,79 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
+
+namespace {
+constexpr wchar_t kOverlayClass[] = L"MonitorToolboxIdentity";
+
+LRESULT CALLBACK OverlayProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
+  if (message == WM_TIMER) {
+    DestroyWindow(hwnd);
+    return 0;
+  }
+  if (message == WM_PAINT) {
+    PAINTSTRUCT paint{};
+    HDC dc = BeginPaint(hwnd, &paint);
+    RECT rect{};
+    GetClientRect(hwnd, &rect);
+    FillRect(dc, &rect, GetSysColorBrush(COLOR_INFOTEXT));
+    SetTextColor(dc, GetSysColor(COLOR_INFOBK));
+    SetBkMode(dc, TRANSPARENT);
+    HFONT font = CreateFontW(-44, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                             CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                             DEFAULT_PITCH, L"Segoe UI");
+    auto old = SelectObject(dc, font);
+    wchar_t label[256]{};
+    GetWindowTextW(hwnd, label, 256);
+    DrawTextW(dc, label, -1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE |
+                                        DT_NOPREFIX | DT_END_ELLIPSIS);
+    SelectObject(dc, old);
+    DeleteObject(font);
+    EndPaint(hwnd, &paint);
+    return 0;
+  }
+  return DefWindowProcW(hwnd, message, wp, lp);
+}
+
+bool Identify(const flutter::EncodableValue* arguments) {
+  const auto* args = std::get_if<flutter::EncodableList>(arguments);
+  if (!args || args->size() != 2) return false;
+  const auto handle = args->at(0).TryGetLongValue();
+  const auto* text = std::get_if<std::string>(&args->at(1));
+  if (!handle || !text) return false;
+
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  if (!GetMonitorInfoW(reinterpret_cast<HMONITOR>(*handle), &info)) return false;
+  wchar_t label[256]{};
+  if (!MultiByteToWideChar(CP_UTF8, 0, text->c_str(), -1, label, 256)) {
+    return false;
+  }
+  WNDCLASSW wc{};
+  wc.lpfnWndProc = OverlayProc;
+  wc.hInstance = GetModuleHandleW(nullptr);
+  wc.lpszClassName = kOverlayClass;
+  if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+    return false;
+  }
+  const RECT& r = info.rcMonitor;
+  const HWND overlay = CreateWindowExW(
+      WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kOverlayClass,
+      label, WS_POPUP, (r.left + r.right) / 2 - 260,
+      (r.top + r.bottom) / 2 - 60, 520, 120, nullptr, nullptr, wc.hInstance,
+      nullptr);
+  if (!overlay) return false;
+  if (!SetTimer(overlay, 1, 2400, nullptr)) {
+    DestroyWindow(overlay);
+    return false;
+  }
+  ShowWindow(overlay, SW_SHOWNOACTIVATE);
+  return true;
+}
+}  // namespace
+
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
@@ -25,6 +98,18 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  flutter::MethodChannel<flutter::EncodableValue> identity(
+      flutter_controller_->engine()->messenger(), "monitor_toolbox/identity",
+      &flutter::StandardMethodCodec::GetInstance());
+  identity.SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "identify") {
+      result->NotImplemented();
+    } else if (Identify(call.arguments())) {
+      result->Success();
+    } else {
+      result->Error("identify", "Could not identify this logical display");
+    }
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {

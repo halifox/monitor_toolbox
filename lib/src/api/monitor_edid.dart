@@ -78,17 +78,33 @@ EdidInfo? _readInterfaceEdid(String path, Arena arena) {
     final info = arena<SpDevinfoData>();
     info.ref.cbSize = ffi.sizeOf<SpDevinfoData>();
     final requiredSize = arena<ffi.Uint32>();
-    // With no path buffer, SetupAPI still fills in the owning device instance.
-    const insufficientBuffer = 122;
-    final details = setupDiGetDeviceInterfaceDetailW(
+    // Query the size, then require a successful call that fills DeviceInfoData.
+    // The thread's last-error value can change across the Dart FFI boundary.
+    setupDiGetDeviceInterfaceDetailW(
       devices,
       interface,
       ffi.nullptr,
       0,
       requiredSize,
-      info,
+      ffi.nullptr,
     );
-    if (details == 0 && getLastError() != insufficientBuffer) return null;
+    final bytes = requiredSize.value;
+    // SP_DEVICE_INTERFACE_DETAIL_DATA_W includes a WCHAR and ABI padding.
+    final headerSize = ffi.sizeOf<ffi.IntPtr>() == 8 ? 8 : 6;
+    if (bytes < headerSize || bytes > 65536) return null;
+    final detail = arena<ffi.Uint8>(bytes);
+    detail.cast<ffi.Uint32>().value = headerSize;
+    if (setupDiGetDeviceInterfaceDetailW(
+          devices,
+          interface,
+          detail.cast(),
+          bytes,
+          requiredSize,
+          info,
+        ) ==
+        0) {
+      return null;
+    }
 
     const globalScope = 1;
     const hardwareKey = 1;

@@ -245,7 +245,7 @@ class EdidInfo {
         final double refreshRate =
             (pixelClockMHz * 1000000) / (hTotal * vTotal);
 
-        return '${hActive}x$vActive at ${refreshRate.round()}Hz x 2';
+        return '${hActive}x$vActive at ${refreshRate.round()}Hz';
       }
     }
 
@@ -254,7 +254,7 @@ class EdidInfo {
 
   static String _formatRawData(Uint8List data) {
     final buffer = StringBuffer();
-    for (int i = 0; i < data.length && i < 128; i++) {
+    for (int i = 0; i < data.length; i++) {
       if (i > 0 && i % 16 == 0) {
         buffer.write(' ');
       }

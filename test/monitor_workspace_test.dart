@@ -8,7 +8,11 @@ import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
 import 'package:monitor_toolbox/src/providers.dart';
 
 void main() {
-  Future<void> showWorkspace(WidgetTester tester, double width) async {
+  Future<void> showWorkspace(
+    WidgetTester tester,
+    double width, {
+    bool complete = false,
+  }) async {
     tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -36,8 +40,11 @@ void main() {
             ),
           ),
           monitorIoProvider.overrideWithValue((
-            capabilities: (handle) async =>
-                CapabilitiesInfo.parse('(vcp(10 12 60(11 12))mccs_ver(2.2))'),
+            capabilities: (handle) async => CapabilitiesInfo.parse(
+              complete
+                  ? '(vcp(${List.generate(256, hex).join(" ")})mccs_ver(2.2))'
+                  : '(vcp(10 12 60(11 12))mccs_ver(2.2))',
+            ),
             timing: (handle) async =>
                 (horizontalHz: 67500, verticalHz: 60, status: 0),
             read: (handle, code) async => VcpReadResult(
@@ -132,5 +139,73 @@ void main() {
     expect(code, findsOneWidget);
     expect(value, findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('isolates drafts by display and forgets them on rescan', (
+    tester,
+  ) async {
+    await showWorkspace(tester, 1280);
+    Future<void> tap(Finder item) async {
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('Diagnostics'));
+    await tester.enterText(code, 'FF');
+    await tester.enterText(value, '881');
+    await tap(displayTwo);
+    expect(tester.widget<TextBox>(value).controller!.text, isEmpty);
+    await tap(find.byKey(const ValueKey('monitor-list-item-1-10')));
+    expect(tester.widget<TextBox>(value).controller!.text, '881');
+    await tap(find.text('Rescan displays'));
+    await tap(find.text('Diagnostics'));
+    expect(tester.widget<TextBox>(value).controller!.text, isEmpty);
+  });
+
+  testWidgets('navigates every task with a full scalar feature set', (
+    tester,
+  ) async {
+    await showWorkspace(tester, 1280, complete: true);
+    for (final name in [
+      'Picture',
+      'Color',
+      'Geometry',
+      'Device',
+      'Settings',
+      'Save and restore',
+      'Maintenance',
+      'Device information',
+      'Protocol data',
+      'Diagnostics',
+      'DPVL',
+    ]) {
+      await tester.tap(find.text(name).first);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: name);
+      await tester.binding.setSurfaceSize(const Size(320, 720));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: name);
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('opens a protocol code without carrying a pending write', (
+    tester,
+  ) async {
+    await showWorkspace(tester, 1280);
+    await tester.tap(find.text('Diagnostics'));
+    await tester.pumpAndSettle();
+    await tester.enterText(value, '99');
+    await tester.tap(find.text('Device information'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Protocol data'));
+    await tester.pumpAndSettle();
+    final inspect = find.text('Inspect →').first;
+    await tester.ensureVisible(inspect);
+    await tester.tap(inspect);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextBox>(code).controller!.text, '0x10');
+    expect(tester.widget<TextBox>(value).controller!.text, isEmpty);
   });
 }

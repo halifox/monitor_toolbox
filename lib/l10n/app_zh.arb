@@ -1,6 +1,8 @@
 {
   "@@locale": "zh",
   "appTitle": "monitor_toolbox",
+  "vcpCommandSent": "已发送显示器指令。",
+  "vcpWriteFailed": "无法应用显示器设置。",
   "noMonitorsFound": "未找到兼容的显示器。",
   "unknownMonitor": "未知显示器",
   "displayIdentification": "显示器识别",

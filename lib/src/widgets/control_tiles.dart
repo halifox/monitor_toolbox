@@ -7,6 +7,45 @@ import 'package:monitor_toolbox/src/providers.dart';
 import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
 import 'package:monitor_toolbox/src/api/vcp_feature.dart';
 
+({bool pending, Future<void> Function(int value, {int? maximum}) submit})
+_useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
+  final pending = useState(false);
+  final l10n = AppLocalizations.of(context)!;
+  return (
+    pending: pending.value,
+    submit: (value, {maximum}) async {
+      if (pending.value) return;
+      pending.value = true;
+      try {
+        final confirmed = await ref.read(writeVcpProvider)(
+          handle,
+          code,
+          value,
+          maximum: maximum,
+        );
+        if (context.mounted && !confirmed) {
+          displayInfoBar(
+            context,
+            builder: (_, close) => InfoBar(title: Text(l10n.vcpCommandSent)),
+          );
+        }
+      } catch (_) {
+        if (context.mounted) {
+          displayInfoBar(
+            context,
+            builder: (_, close) => InfoBar(
+              title: Text(l10n.vcpWriteFailed),
+              severity: InfoBarSeverity.error,
+            ),
+          );
+        }
+      } finally {
+        if (context.mounted) pending.value = false;
+      }
+    },
+  );
+}
+
 class StaticTextListTile<T extends Object> extends StatelessWidget {
   const StaticTextListTile(
     this.title,
@@ -50,38 +89,31 @@ class SiderListTile extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sliderValue = useState<double>(0);
+    final draft = useState<double?>(null);
+    final write = _useVcpWrite(context, ref, handle, code);
     final provider = featureValueProvider((handle: handle, code: code));
     final vcpReadResult = ref.watch(provider);
-    final int maximumValue = vcpReadResult.value?.maximumValue ?? 100;
-    useEffect(() {
-      sliderValue.value = vcpReadResult.value?.currentValue.toDouble() ?? 0;
-      return null;
-    }, [vcpReadResult.value?.currentValue]);
+    final maximum = vcpReadResult.value?.maximumValue ?? 100;
+    final value =
+        draft.value ?? vcpReadResult.value?.currentValue.toDouble() ?? 0;
+    final enabled = vcpReadResult.hasValue && maximum > 0 && !write.pending;
     return ListTile(
       leading: const Icon(Icons.tune),
       title: Text(title),
       trailing: SizedBox(
         width: 240,
         child: Slider(
-          label: sliderValue.value.toStringAsFixed(0),
+          label: value.toStringAsFixed(0),
           min: 0,
-          max: maximumValue.toDouble(),
-          value: sliderValue.value.clamp(0, maximumValue.toDouble()),
-          onChanged: vcpReadResult.hasValue
-              ? (value) => sliderValue.value = value
+          max: maximum.toDouble(),
+          value: value.clamp(0, maximum.toDouble()),
+          onChanged: enabled ? (value) => draft.value = value : null,
+          onChangeEnd: enabled
+              ? (value) async {
+                  await write.submit(value.round(), maximum: maximum);
+                  if (context.mounted) draft.value = null;
+                }
               : null,
-          // TODO: also need to send the value here
-          onChangeEnd: (v) async {
-            final value = v.toInt();
-            await ref.read(
-              setFeatureValueProvider((
-                handle: handle,
-                code: code,
-                value: value,
-              )).future,
-            );
-          },
         ),
       ),
     );
@@ -108,16 +140,31 @@ class ComboBoxListTile extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
 
-    final selectedValue = useState<int?>(null);
-    final provider = featureValueProvider((handle: handle, code: code));
-    final readResult = ref.watch(provider);
-    final List<MapEntry<int, String>> optionEntries = options.entries.toList();
-    useEffect(() {
-      if (readResult.hasValue) {
-        selectedValue.value = readResult.requireValue.currentValue;
-      }
-      return null;
-    }, [readResult]);
+    final write = _useVcpWrite(context, ref, handle, code);
+    final capabilities = ref.watch(monitorCapabilitiesProvider(handle)).value;
+    final access = vcpAccess(code, version: capabilities?.mccsVersion);
+    final writeOnly = access == VcpAccess.writeOnly;
+    final readResult = writeOnly
+        ? null
+        : ref.watch(featureValueProvider((handle: handle, code: code)));
+    final canWrite =
+        !write.pending &&
+        switch (access) {
+          VcpAccess.writeOnly => capabilities?.vcpCodes.contains(code) ?? false,
+          VcpAccess.readWrite => readResult?.hasValue ?? false,
+          _ => false,
+        };
+    final allowed = enabledValues ?? capabilities?.vcpValues[code];
+    final current = readResult?.value?.currentValue;
+    final optionEntries = <int, String>{
+      ...options,
+      if (allowed != null)
+        for (final value in allowed)
+          if (!options.containsKey(value))
+            value: '0x${value.toRadixString(16).toUpperCase()}',
+      if (current != null && !options.containsKey(current))
+        current: '0x${current.toRadixString(16).toUpperCase()}',
+    }.entries;
     return ListTile(
       leading: const Icon(Icons.tune),
       title: Text(title),
@@ -129,23 +176,18 @@ class ComboBoxListTile extends HookConsumerWidget {
                 .withValues(alpha: 0.38),
           ),
         ),
-        value: selectedValue.value,
-        onChanged: (value) async {
-          if (value == null) {
-            return;
-          }
-          selectedValue.value = value;
-          await ref.read(
-            setFeatureValueProvider((handle: handle, code: code, value: value))
-                .future,
-          );
-        },
+        value: current,
+        onChanged: canWrite
+            ? (value) async {
+                if (value != null) await write.submit(value);
+              }
+            : null,
         items: optionEntries.map((entry) {
           final bool isEnabled =
-              enabledValues == null || enabledValues!.contains(entry.key);
+              allowed == null || allowed.isEmpty || allowed.contains(entry.key);
           return ComboBoxItem<int>(
             value: entry.key,
-            enabled: readResult.hasValue && isEnabled,
+            enabled: canWrite && isEnabled,
             child: Text(entry.value),
           );
         }).toList(),
@@ -175,16 +217,25 @@ class NumericListTile extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final controller = useTextEditingController();
-    final provider = featureValueProvider((handle: handle, code: code));
-    final readResult = ref.watch(provider);
+    final write = _useVcpWrite(context, ref, handle, code);
+    final capabilities = ref.watch(monitorCapabilitiesProvider(handle)).value;
+    final access = vcpAccess(code, version: capabilities?.mccsVersion);
+    final readResult = access == VcpAccess.writeOnly
+        ? null
+        : ref.watch(featureValueProvider((handle: handle, code: code)));
+    final canWrite =
+        !write.pending &&
+        switch (access) {
+          VcpAccess.writeOnly => capabilities?.vcpCodes.contains(code) ?? false,
+          VcpAccess.readWrite => readResult?.hasValue ?? false,
+          _ => false,
+        };
 
+    final current = readResult?.value;
     useEffect(() {
-      final int? currentValue = readResult.value?.currentValue;
-      if (currentValue != null && controller.text.trim().isEmpty) {
-        controller.text = currentValue.toString();
-      }
+      if (current != null) controller.text = transform(current);
       return null;
-    }, <Object?>[readResult.value?.currentValue]);
+    }, [current]);
 
     return ListTile(
       leading: const Icon(Icons.tune),
@@ -196,32 +247,33 @@ class NumericListTile extends HookConsumerWidget {
           Padding(
             padding: .symmetric(horizontal: 4),
             child: FilledButton(
-              onPressed: readResult.hasValue
+              onPressed: canWrite
                   ? () async {
-                      int? value;
-                      final String normalized = controller.text.trim();
-                      if (normalized.isEmpty) {
-                        return;
-                      }
-                      if (normalized.startsWith('0x') ||
-                          normalized.startsWith('0X')) {
-                        value = int.tryParse(
-                          normalized.substring(2),
-                          radix: 16,
-                        );
-                      } else {
-                        value = int.tryParse(normalized);
-                      }
+                      final value = int.tryParse(controller.text.trim());
                       if (value == null) {
+                        displayInfoBar(
+                          context,
+                          builder: (_, close) => InfoBar(
+                            title: Text(l10n.vcpWriteFailed),
+                            severity: InfoBarSeverity.error,
+                          ),
+                        );
                         return;
                       }
-                      await ref.read(
-                        setFeatureValueProvider((
-                          handle: handle,
-                          code: code,
-                          value: value,
-                        )).future,
-                      );
+                      await write.submit(value);
+                      if (context.mounted && current != null) {
+                        final confirmed = ref
+                            .read(
+                              featureValueProvider((
+                                handle: handle,
+                                code: code,
+                              )),
+                            )
+                            .value;
+                        if (confirmed != null) {
+                          controller.text = transform(confirmed);
+                        }
+                      }
                     }
                   : null,
               child: Text(l10n.write),
@@ -249,6 +301,7 @@ class ActionListTile extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final write = _useVcpWrite(context, ref, handle, code);
     final capabilities = ref.watch(monitorCapabilitiesProvider(handle));
     final access = vcpAccess(code, version: capabilities.value?.mccsVersion);
     final canWrite = switch (access) {
@@ -268,17 +321,8 @@ class ActionListTile extends HookConsumerWidget {
             return Padding(
               padding: .symmetric(horizontal: 4),
               child: FilledButton(
-                onPressed: canWrite
-                    ? () async {
-                        final value = item.key;
-                        await ref.read(
-                          setFeatureValueProvider((
-                            handle: handle,
-                            code: code,
-                            value: value,
-                          )).future,
-                        );
-                      }
+                onPressed: canWrite && !write.pending
+                    ? () => write.submit(item.key)
                     : null,
                 child: Text(item.value),
               ),

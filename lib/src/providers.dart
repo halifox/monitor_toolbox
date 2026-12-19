@@ -22,20 +22,38 @@ final logicalMonitorNameProvider = Provider.family<String, int>(
   logicalMonitorName,
 );
 
+/// Native operations are replaceable so provider behavior can be tested without a display.
+final monitorIoProvider = Provider(
+  (_) => (
+    capabilities: _readCapabilities,
+    read: _readVcp,
+    write: _writeVcp,
+    save: _saveSettings,
+  ),
+);
+
 final monitorCapabilitiesProvider =
-    FutureProvider.family<CapabilitiesInfo, int>(monitorCapabilities);
+    FutureProvider.family<CapabilitiesInfo, int>(
+      (ref, handle) => ref.watch(monitorIoProvider).capabilities(handle),
+      retry: (_, _) => null,
+    );
+
+Future<CapabilitiesInfo?> _optionalCapabilities(
+  Future<CapabilitiesInfo> pending,
+) => pending.then<CapabilitiesInfo?>(
+  (value) => value,
+  onError: (Object _) => null,
+);
 
 final featureValueProvider =
     FutureProvider.family<VcpReadResult, ({int handle, int code})>((
       ref,
       feature,
     ) async {
-      final capabilities = await ref
-          .watch(monitorCapabilitiesProvider(feature.handle).future)
-          .then<CapabilitiesInfo?>(
-            (value) => value,
-            onError: (Object _) => null,
-          );
+      final io = ref.watch(monitorIoProvider);
+      final capabilities = await _optionalCapabilities(
+        ref.watch(monitorCapabilitiesProvider(feature.handle).future),
+      );
       final access = vcpAccess(
         feature.code,
         version: capabilities?.mccsVersion,
@@ -43,34 +61,75 @@ final featureValueProvider =
       if (access == VcpAccess.writeOnly || access == VcpAccess.table) {
         throw UnsupportedError('VCP ${hex(feature.code)} has no scalar read');
       }
-      return featureValue(ref, feature.handle, feature.code);
+      return io.read(feature.handle, feature.code);
     }, retry: (_, _) => null);
 
-final setFeatureValueProvider = FutureProvider.autoDispose
-    .family<void, ({int handle, int code, int value})>((ref, feature) async {
-      final capabilities = await ref
-          .read(monitorCapabilitiesProvider(feature.handle).future)
-          .then<CapabilitiesInfo?>(
-            (value) => value,
-            onError: (Object _) => null,
-          );
-      final access = vcpAccess(
-        feature.code,
-        version: capabilities?.mccsVersion,
+/// Returns true if a readable value was refreshed after the write.
+final writeVcpProvider = Provider((ref) {
+  final io = ref.watch(monitorIoProvider);
+  return (int handle, int code, int value, {int? maximum}) async {
+    final capabilities = await _optionalCapabilities(
+      ref.read(monitorCapabilitiesProvider(handle).future),
+    );
+    final access = vcpAccess(code, version: capabilities?.mccsVersion);
+    if (access == VcpAccess.table ||
+        access == VcpAccess.readOnly ||
+        (access == VcpAccess.writeOnly &&
+            !(capabilities?.vcpCodes.contains(code) ?? false))) {
+      throw UnsupportedError('VCP ${hex(code)} has no supported scalar write');
+    }
+    final options = capabilities?.vcpValues[code];
+    if (value < 0 ||
+        value > 0xFFFF ||
+        (maximum != null && value > maximum) ||
+        (options != null && options.isNotEmpty && !options.contains(value))) {
+      throw RangeError.value(
+        value,
+        'value',
+        'Invalid value for VCP ${hex(code)}',
       );
-      if (access == VcpAccess.table ||
-          access == VcpAccess.readOnly ||
-          (access == VcpAccess.writeOnly &&
-              !(capabilities?.vcpCodes.contains(feature.code) ?? false))) {
-        throw UnsupportedError(
-          'VCP ${hex(feature.code)} has no supported scalar write',
-        );
-      }
-      await setFeatureValue(ref, feature.handle, feature.code, feature.value);
-    }, retry: (_, _) => null);
+    }
+
+    await io.write(handle, code, value);
+    if (!ref.mounted || code == 0x60 || code == 0xD6) return false;
+
+    final affected = switch (code) {
+      0x04 || 0x06 || 0x08 || 0x0A => _activeVcpCodes(ref, handle),
+      0x05 => {0x10, 0x12},
+      0xB0 when value == 0x02 => _activeVcpCodes(ref, handle),
+      _ when access == VcpAccess.readWrite => {code},
+      _ => <int>{},
+    };
+    var confirmed = false;
+    await Future.wait(
+      affected.map((affectedCode) async {
+        try {
+          final result = await ref.refresh(
+            featureValueProvider((handle: handle, code: affectedCode)).future,
+          );
+          if (affectedCode == code) confirmed = result.currentValue == value;
+        } catch (_) {
+          // The write succeeded. Read failures are displayed by the read provider.
+        }
+      }),
+    );
+    return confirmed;
+  };
+});
+
+Set<int> _activeVcpCodes(Ref ref, int handle) => ref.container
+    .allProviders(family: featureValueProvider)
+    .map((reference) => reference.provider.argument)
+    .whereType<({int handle, int code})>()
+    .where((feature) => feature.handle == handle)
+    .map((feature) => feature.code)
+    .toSet();
 
 final saveMonitorSettingsProvider = FutureProvider.autoDispose
-    .family<void, int>(saveMonitorSettings);
+    .family<void, int>(
+      (ref, handle) => ref.watch(monitorIoProvider).save(handle),
+      retry: (_, _) => null,
+    );
 
 final monitorEdidProvider = FutureProvider.family<EdidInfo?, int>(monitorEdid);
 
@@ -274,7 +333,7 @@ String logicalMonitorName(Ref ref, int hMonitor) {
 /// 返回值: 解析后的 CapabilitiesInfo 对象
 ///
 /// 异常: 如果读取失败则抛出 StateError
-Future<CapabilitiesInfo> monitorCapabilities(Ref ref, int handle) async {
+Future<CapabilitiesInfo> _readCapabilities(int handle) async {
   debugPrint(
     '[Provider] monitorCapabilities: 开始读取 Capabilities, handle=0x${handle.toRadixString(16)}',
   );
@@ -336,7 +395,7 @@ Future<CapabilitiesInfo> monitorCapabilities(Ref ref, int handle) async {
 /// 返回值: VcpReadResult 对象，包含当前值、最大值和代码类型
 ///
 /// 异常: 如果读取失败则抛出 StateError
-Future<VcpReadResult> featureValue(Ref ref, int handle, int code) async {
+Future<VcpReadResult> _readVcp(int handle, int code) async {
   debugPrint(
     '[Provider] featureValue: 开始读取 VCP, handle=0x${handle.toRadixString(16)}, code=0x${code.toRadixString(16)}',
   );
@@ -385,7 +444,7 @@ Future<VcpReadResult> featureValue(Ref ref, int handle, int code) async {
 /// - [value]: 要设置的新值
 ///
 /// 异常: 如果设置失败则抛出 StateError
-Future<void> setFeatureValue(Ref ref, int handle, int code, int value) async {
+Future<void> _writeVcp(int handle, int code, int value) async {
   debugPrint(
     '[Provider] setFeatureValue: 开始设置 VCP, handle=0x${handle.toRadixString(16)}, code=0x${code.toRadixString(16)}, value=0x${value.toRadixString(16)}',
   );
@@ -415,20 +474,22 @@ Future<void> setFeatureValue(Ref ref, int handle, int code, int value) async {
 /// - [handle]: 物理监视器句柄
 ///
 /// 异常: 如果保存失败则抛出 StateError
-Future<void> saveMonitorSettings(Ref ref, int handle) async {
+Future<void> _saveSettings(int handle) async {
   debugPrint(
     '[Provider] saveMonitorSettings: 开始保存监视器设置, handle=0x${handle.toRadixString(16)}',
   );
-  final int result = saveCurrentSettings(handle);
-  if (result == 0) {
-    debugPrint(
-      '[Provider] saveMonitorSettings: 保存失败, Win32 错误 ${getLastError()}',
-    );
-    throw StateError(
-      'Failed to save monitor settings, Win32 error ${getLastError()}.',
-    );
-  }
-  debugPrint('[Provider] saveMonitorSettings: 保存成功');
+  await Isolate.run(() {
+    final int result = saveCurrentSettings(handle);
+    if (result == 0) {
+      debugPrint(
+        '[Provider] saveMonitorSettings: 保存失败, Win32 错误 ${getLastError()}',
+      );
+      throw StateError(
+        'Failed to save monitor settings, Win32 error ${getLastError()}.',
+      );
+    }
+    debugPrint('[Provider] saveMonitorSettings: 保存成功');
+  });
 }
 
 /// 将 Windows 宽字符数组转换为 Dart 字符串（固定长度）

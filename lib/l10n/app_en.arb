@@ -4,6 +4,8 @@
   "@appTitle": {
     "description": "Application title"
   },
+  "vcpCommandSent": "Display command sent.",
+  "vcpWriteFailed": "Could not apply the display setting.",
   "noMonitorsFound": "No compatible monitors found.",
   "unknownMonitor": "Unknown Monitor",
   "displayIdentification": "Display Identification",

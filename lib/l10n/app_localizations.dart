@@ -105,6 +105,18 @@ abstract class AppLocalizations {
   /// **'monitor_toolbox'**
   String get appTitle;
 
+  /// No description provided for @vcpCommandSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Display command sent.'**
+  String get vcpCommandSent;
+
+  /// No description provided for @vcpWriteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not apply the display setting.'**
+  String get vcpWriteFailed;
+
   /// No description provided for @noMonitorsFound.
   ///
   /// In en, this message translates to:

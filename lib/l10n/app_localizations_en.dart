@@ -15,6 +15,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'monitor_toolbox';
 
   @override
+  String get vcpCommandSent => 'Display command sent.';
+
+  @override
+  String get vcpWriteFailed => 'Could not apply the display setting.';
+
+  @override
   String get noMonitorsFound => 'No compatible monitors found.';
 
   @override

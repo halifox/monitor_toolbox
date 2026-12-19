@@ -17,12 +17,14 @@ class MonitorPage extends HookConsumerWidget {
     this.handle,
     this.logicalHandle, {
     super.key,
+    required this.toolbar,
     required this.pageFocus,
     required this.bodyFocus,
     required this.initialSection,
     required this.onSectionChanged,
   });
   final int handle, logicalHandle, initialSection;
+  final Widget toolbar;
   final FocusNode pageFocus, bodyFocus;
   final ValueChanged<int> onSectionChanged;
   static const pages = [
@@ -183,180 +185,207 @@ class MonitorPage extends HookConsumerWidget {
           ): () =>
               go(i),
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Focus(focusNode: pageFocus, child: _Navigation(labels, page, go)),
-          if (page != 0)
-            _Navigation(
-              subs[page],
-              sub,
-              (i) => onSectionChanged(page * 10 + i),
-              secondary: true,
-            ),
-          Expanded(
-            child: Focus(
-              focusNode: bodyFocus,
-              child: SingleChildScrollView(
-                key: PageStorageKey((handle, initialSection)),
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
-                  children: [
-                    if (caps.hasError || caps.value?.vcpCodes.isEmpty == true)
-                      ListTile(
-                        leading: const Icon(Icons.warning_amber_rounded),
-                        title: Text(
-                          caps.hasError
-                              ? t(
-                                  '能力读取失败，仅尝试基础控制',
-                                  'Capabilities failed. Limited controls only.',
-                                )
-                              : t(
-                                  '未提供 VCP 列表，仅尝试基础控制',
-                                  'No VCP list. Limited controls only.',
+      child: LayoutBuilder(
+        builder: (context, size) {
+          final compact = size.maxWidth < 600;
+          final extended = size.maxWidth >= 1200;
+          final scheme = Theme.of(context).colorScheme;
+          const icons = [
+            Icons.dashboard_outlined,
+            Icons.tune,
+            Icons.settings_outlined,
+            Icons.info_outline,
+            Icons.monitor_heart_outlined,
+          ];
+          const selectedIcons = [
+            Icons.dashboard,
+            Icons.tune,
+            Icons.settings,
+            Icons.info,
+            Icons.monitor_heart,
+          ];
+          final navigation = Focus(
+            focusNode: pageFocus,
+            child: compact
+                ? M3ENavigationBar(
+                    selectedIndex: page,
+                    onDestinationSelected: go,
+                    destinations: [
+                      for (int i = 0; i < labels.length; i++)
+                        M3ENavigationBarDestination(
+                          icon: Icon(icons[i]),
+                          selectedIcon: Icon(selectedIcons[i]),
+                          label: labels[i],
+                          semanticLabel: labels[i],
+                        ),
+                    ],
+                  )
+                : M3ENavigationRail(
+                    type: extended
+                        ? M3ENavigationRailType.alwaysExpand
+                        : M3ENavigationRailType.alwaysCollapse,
+                    expandedWidth: 224,
+                    selectedIndex: page,
+                    onDestinationSelected: go,
+                    sections: [
+                      M3ENavigationRailSection(
+                        header: extended
+                            ? Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  24,
+                                  24,
+                                  8,
+                                  20,
                                 ),
-                        ),
-                        subtitle: Text(
-                          '10 / 12 / 60 / 62 / D6 / DF\n${caps.error ?? ""}',
-                        ),
-                        trailing: M3EButton.tonal(
-                          onPressed: () => ref.invalidate(
-                            monitorCapabilitiesProvider(handle),
-                          ),
-                          child: Text(t('重试', 'Retry')),
-                        ),
+                                child: Text(
+                                  'Monitor Toolbox',
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                              )
+                            : null,
+                        destinations: [
+                          for (int i = 0; i < labels.length; i++)
+                            M3ENavigationRailDestination(
+                              icon: Icon(icons[i]),
+                              selectedIcon: Icon(selectedIcons[i]),
+                              label: labels[i],
+                              semanticLabel: labels[i],
+                            ),
+                        ],
                       ),
-                    if (groups.isNotEmpty && page != 0)
-                      FilterChip(
-                        selected: show,
-                        onSelected: (v) =>
-                            ref
-                                    .read(showMissingProvider(handle).notifier)
-                                    .state =
-                                v,
-                        label: Text(t('显示未提供项', 'Show unavailable')),
+                    ],
+                  ),
+          );
+          final panel = Material(
+            color: scheme.surfaceContainerLowest,
+            clipBehavior: Clip.antiAlias,
+            borderRadius: BorderRadius.circular(compact ? 20 : 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (page != 0)
+                  M3ETabs(
+                    key: ValueKey(page),
+                    variant: M3ETabsVariant.secondary,
+                    scrollable: size.maxWidth < 720,
+                    selectedIndex: sub,
+                    onTabSelected: (i) => onSectionChanged(page * 10 + i),
+                    tabs: [
+                      for (final label in subs[page]) M3ETab(label: label),
+                    ],
+                  ),
+                Expanded(
+                  child: Focus(
+                    focusNode: bodyFocus,
+                    child: SingleChildScrollView(
+                      key: PageStorageKey((handle, initialSection)),
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 12,
+                        children: [
+                          if (caps.hasError ||
+                              caps.value?.vcpCodes.isEmpty == true)
+                            ListTile(
+                              leading: const Icon(Icons.warning_amber_rounded),
+                              title: Text(
+                                caps.hasError
+                                    ? t(
+                                        '能力读取失败，仅尝试基础控制',
+                                        'Capabilities failed. Limited controls only.',
+                                      )
+                                    : t(
+                                        '未提供 VCP 列表，仅尝试基础控制',
+                                        'No VCP list. Limited controls only.',
+                                      ),
+                              ),
+                              subtitle: Text(
+                                '10 / 12 / 60 / 62 / D6 / DF\n${caps.error ?? ""}',
+                              ),
+                              trailing: M3EButton.tonal(
+                                onPressed: () => ref.invalidate(
+                                  monitorCapabilitiesProvider(handle),
+                                ),
+                                child: Text(t('重试', 'Retry')),
+                              ),
+                            ),
+                          if (groups.isNotEmpty && page != 0)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: FilterChip(
+                                selected: show,
+                                onSelected: (v) =>
+                                    ref
+                                            .read(
+                                              showMissingProvider(handle)
+                                                  .notifier,
+                                            )
+                                            .state =
+                                        v,
+                                label: Text(t('显示未提供项', 'Show unavailable')),
+                              ),
+                            ),
+                          if (caps.isLoading && page != 4)
+                            const LinearProgressIndicator(),
+                          content,
+                          if (page == 2 && sub == 2) _WindowsSave(handle),
+                        ],
                       ),
-                    if (caps.isLoading && page != 4)
-                      const LinearProgressIndicator(),
-                    content,
-                    if (page == 2 && sub == 2) _WindowsSave(handle),
+                    ),
+                  ),
+                ),
+                if (state.isNotEmpty)
+                  Semantics(
+                    liveRegion: true,
+                    child: ListTile(
+                      leading: const Icon(Icons.info_outline),
+                      title: Text(
+                        state,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: IconButton(
+                        tooltip: MaterialLocalizations.of(context)
+                            .closeButtonTooltip,
+                        icon: const Icon(Icons.close),
+                        onPressed: () => ref.invalidate(statusProvider(handle)),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+          final workspace = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              toolbar,
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.all(compact ? 8 : 16),
+                  child: panel,
+                ),
+              ),
+            ],
+          );
+          return Column(
+            children: [
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!compact) navigation,
+                    Expanded(
+                      key: const ValueKey('device-workspace'),
+                      child: workspace,
+                    ),
                   ],
                 ),
               ),
-            ),
-          ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                state.isEmpty ? 'DDC/CI   ·   ${labels[page]}' : state,
-                style: Theme.of(context).textTheme.bodySmall,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Navigation extends HookWidget {
-  const _Navigation(
-    this.labels,
-    this.index,
-    this.select, {
-    this.secondary = false,
-  });
-  final List<String> labels;
-  final int index;
-  final ValueChanged<int> select;
-  final bool secondary;
-  @override
-  Widget build(BuildContext context) {
-    final nodes = useMemoized(
-      () => List.generate(labels.length, (_) => FocusNode()),
-      [labels.length],
-    );
-    useEffect(
-      () => () {
-        for (final node in nodes) {
-          node.dispose();
-        }
-      },
-      [nodes],
-    );
-    void move(int delta) {
-      final current = nodes.indexWhere((n) => n.hasFocus);
-      final next = (current + delta) % labels.length;
-      select(next);
-      nodes[next].requestFocus();
-    }
-
-    return LayoutBuilder(
-      builder: (context, box) {
-        if (secondary && box.maxWidth < 540) {
-          return Align(
-            alignment: Alignment.centerLeft,
-            child: DropdownButton<int>(
-              isExpanded: true,
-              borderRadius: BorderRadius.circular(16),
-              value: index,
-              items: [
-                for (int i = 0; i < labels.length; i++)
-                  DropdownMenuItem(value: i, child: Text(labels[i])),
-              ],
-              onChanged: (i) {
-                if (i != null) select(i);
-              },
-            ),
-          );
-        }
-        const icons = [
-          Icons.dashboard_outlined,
-          Icons.tune,
-          Icons.settings_outlined,
-          Icons.info_outline,
-          Icons.monitor_heart_outlined,
-        ];
-        final items = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (int i = 0; i < labels.length; i++)
-                if (secondary)
-                  ChoiceChip(
-                    focusNode: nodes[i],
-                    label: Text(labels[i]),
-                    selected: index == i,
-                    onSelected: (_) => select(i),
-                  )
-                else
-                  M3EButton.tonal(
-                    focusNode: nodes[i],
-                    isSelected: index == i,
-                    icon: box.maxWidth < 720 ? null : Icon(icons[i]),
-                    label: Text(labels[i]),
-                    onPressed: () => select(i),
-                  ),
+              if (compact) navigation,
             ],
-          ),
-        );
-        return CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.arrowLeft): () => move(-1),
-            const SingleActivator(LogicalKeyboardKey.arrowRight): () => move(1),
-          },
-          child: items,
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

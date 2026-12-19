@@ -79,6 +79,35 @@ void main() {
   final code = find.byKey(const ValueKey('advanced-vcp-code'));
   final value = find.byKey(const ValueKey('advanced-vcp-value'));
 
+  testWidgets(
+    'adapts the navigation rail and bottom bar without losing the active tab',
+    (tester) async {
+      await showWorkspace(tester, 1280);
+      expect(
+        tester.widget<M3ENavigationRail>(find.byType(M3ENavigationRail)).type,
+        M3ENavigationRailType.alwaysExpand,
+      );
+      await tester.tap(find.text('Picture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Color'));
+      await tester.pumpAndSettle();
+      for (final width in [840.0, 600.0, 599.0, 320.0, 1280.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 720));
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(M3ENavigationBar),
+          width < 600 ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byType(M3ENavigationRail),
+          width >= 600 ? findsOneWidget : findsNothing,
+        );
+        expect(tester.widget<M3ETabs>(find.byType(M3ETabs)).selectedIndex, 1);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
   testWidgets('follows system brightness with Material 3', (tester) async {
     final platform = tester.binding.platformDispatcher;
     addTearDown(platform.clearPlatformBrightnessTestValue);

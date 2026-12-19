@@ -50,7 +50,7 @@ class SiderListTile extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sliderValue = useState<double>(0);
-    final provider = featureValueProvider(handle, code);
+    final provider = featureValueProvider((handle: handle, code: code));
     final vcpReadResult = ref.watch(provider);
     final int maximumValue = vcpReadResult.value?.maximumValue ?? 100;
     useEffect(() {
@@ -73,7 +73,13 @@ class SiderListTile extends HookConsumerWidget {
           // TODO: also need to send the value here
           onChangeEnd: (v) async {
             final value = v.toInt();
-            await ref.read(setFeatureValueProvider(handle, code, value).future);
+            await ref.read(
+              setFeatureValueProvider((
+                handle: handle,
+                code: code,
+                value: value,
+              )).future,
+            );
           },
         ),
       ),
@@ -102,13 +108,14 @@ class ComboBoxListTile extends HookConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
 
     final selectedValue = useState<int?>(null);
-    final provider = featureValueProvider(handle, code);
+    final provider = featureValueProvider((handle: handle, code: code));
     final readResult = ref.watch(provider);
     final List<MapEntry<int, String>> optionEntries = options.entries.toList();
     useEffect(() {
       if (readResult.hasValue) {
         selectedValue.value = readResult.requireValue.currentValue;
       }
+      return null;
     }, [readResult]);
     return ListTile(
       leading: const Icon(Icons.tune),
@@ -126,7 +133,13 @@ class ComboBoxListTile extends HookConsumerWidget {
             return;
           }
           selectedValue.value = value;
-          await ref.read(setFeatureValueProvider(handle, code, value).future);
+          await ref.read(
+            setFeatureValueProvider((
+              handle: handle,
+              code: code,
+              value: value,
+            )).future,
+          );
         },
         items: optionEntries.map((entry) {
           final bool isEnabled =
@@ -163,7 +176,7 @@ class NumericListTile extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final controller = useTextEditingController();
-    final provider = featureValueProvider(handle, code);
+    final provider = featureValueProvider((handle: handle, code: code));
     final readResult = ref.watch(provider);
 
     useEffect(() {
@@ -204,7 +217,11 @@ class NumericListTile extends HookConsumerWidget {
                         return;
                       }
                       await ref.read(
-                        setFeatureValueProvider(handle, code, value).future,
+                        setFeatureValueProvider((
+                          handle: handle,
+                          code: code,
+                          value: value,
+                        )).future,
                       );
                     }
                   : null,
@@ -233,7 +250,9 @@ class ActionListTile extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final readResult = ref.watch(featureValueProvider(handle, code));
+    final readResult = ref.watch(
+      featureValueProvider((handle: handle, code: code)),
+    );
     return ListTile(
       leading: const Icon(Icons.tune),
       title: Text(title),
@@ -248,7 +267,11 @@ class ActionListTile extends HookConsumerWidget {
                     ? () async {
                         final value = item.key;
                         await ref.read(
-                          setFeatureValueProvider(handle, code, value).future,
+                          setFeatureValueProvider((
+                            handle: handle,
+                            code: code,
+                            value: value,
+                          )).future,
                         );
                       }
                     : null,
@@ -279,7 +302,9 @@ class TextListTile extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final readResult = ref.watch(featureValueProvider(handle, code));
+    final readResult = ref.watch(
+      featureValueProvider((handle: handle, code: code)),
+    );
     return ListTile(
       leading: const Icon(Icons.tune),
       title: Text(title),

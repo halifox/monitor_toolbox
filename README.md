@@ -61,9 +61,6 @@ cd monitor_toolbox
 # 安装依赖
 flutter pub get
 
-# 生成代码
-flutter pub run build_runner build
-
 # 运行应用
 flutter run -d windows
 
@@ -86,7 +83,6 @@ ISCC.exe ./installer.iss
 - **原生交互** - Dart FFI (Foreign Function Interface)
 - **DDC/CI 通信** - Windows Dxva2.dll API
 - **字体** - Google Fonts
-- **代码生成** - Riverpod Generator / Build Runner
 
 ## 平台支持
 

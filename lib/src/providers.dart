@@ -5,13 +5,40 @@ import 'package:flutter/foundation.dart';
 
 import 'package:ffi/ffi.dart';
 import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
-import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api/ddc_bindings.dart';
 import 'api/capabilities_info.dart';
 import 'api/edid_info.dart';
 
-part 'providers.g.dart';
+final logicalMonitorsProvider = Provider<List<int>>(logicalMonitors);
+
+final physicalMonitorsProvider = Provider.family<List<int>, int>(
+  physicalMonitors,
+);
+
+final logicalMonitorNameProvider = Provider.family<String, int>(
+  logicalMonitorName,
+);
+
+final monitorCapabilitiesProvider =
+    FutureProvider.family<CapabilitiesInfo, int>(monitorCapabilities);
+
+final featureValueProvider =
+    FutureProvider.family<VcpReadResult, ({int handle, int code})>(
+      (ref, feature) => featureValue(ref, feature.handle, feature.code),
+    );
+
+final setFeatureValueProvider = FutureProvider.autoDispose
+    .family<void, ({int handle, int code, int value})>(
+      (ref, feature) =>
+          setFeatureValue(ref, feature.handle, feature.code, feature.value),
+    );
+
+final saveMonitorSettingsProvider = FutureProvider.autoDispose
+    .family<void, int>(saveMonitorSettings);
+
+final monitorEdidProvider = FutureProvider.family<EdidInfo?, int>(monitorEdid);
 
 /// 逻辑监视器列表提供者
 ///
@@ -23,7 +50,6 @@ part 'providers.g.dart';
 /// - [ref]: Riverpod 引用对象
 ///
 /// 返回值: 逻辑监视器句柄（HMONITOR）列表
-@Riverpod(keepAlive: true)
 List<int> logicalMonitors(Ref ref) {
   debugPrint('[Provider] logicalMonitors: 开始枚举逻辑监视器');
   final List<int> localMonitors = [];
@@ -73,7 +99,6 @@ List<int> logicalMonitors(Ref ref) {
 /// 返回值: 物理监视器句柄列表
 ///
 /// 异常: 如果获取失败则抛出 StateError
-@Riverpod(keepAlive: true)
 List<int> physicalMonitors(Ref ref, int hMonitor) {
   debugPrint(
     '[Provider] physicalMonitors: 开始获取物理监视器, hMonitor=0x${hMonitor.toRadixString(16)}',
@@ -143,7 +168,6 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
 /// 返回值: 监视器的友好名称字符串
 ///
 /// 异常: 如果获取失败则抛出 StateError
-@Riverpod(keepAlive: true)
 String logicalMonitorName(Ref ref, int hMonitor) {
   debugPrint(
     '[Provider] logicalMonitorName: 开始获取监视器名称, hMonitor=0x${hMonitor.toRadixString(16)}',
@@ -208,7 +232,6 @@ String logicalMonitorName(Ref ref, int hMonitor) {
 /// 返回值: 解析后的 CapabilitiesInfo 对象
 ///
 /// 异常: 如果读取失败则抛出 StateError
-@Riverpod(keepAlive: true)
 Future<CapabilitiesInfo> monitorCapabilities(Ref ref, int handle) async {
   debugPrint(
     '[Provider] monitorCapabilities: 开始读取 Capabilities, handle=0x${handle.toRadixString(16)}',
@@ -271,7 +294,6 @@ Future<CapabilitiesInfo> monitorCapabilities(Ref ref, int handle) async {
 /// 返回值: VcpReadResult 对象，包含当前值、最大值和代码类型
 ///
 /// 异常: 如果读取失败则抛出 StateError
-@Riverpod(keepAlive: true)
 Future<VcpReadResult> featureValue(Ref ref, int handle, int code) async {
   debugPrint(
     '[Provider] featureValue: 开始读取 VCP, handle=0x${handle.toRadixString(16)}, code=0x${code.toRadixString(16)}',
@@ -321,7 +343,6 @@ Future<VcpReadResult> featureValue(Ref ref, int handle, int code) async {
 /// - [value]: 要设置的新值
 ///
 /// 异常: 如果设置失败则抛出 StateError
-@riverpod
 Future<void> setFeatureValue(Ref ref, int handle, int code, int value) async {
   debugPrint(
     '[Provider] setFeatureValue: 开始设置 VCP, handle=0x${handle.toRadixString(16)}, code=0x${code.toRadixString(16)}, value=0x${value.toRadixString(16)}',
@@ -352,7 +373,6 @@ Future<void> setFeatureValue(Ref ref, int handle, int code, int value) async {
 /// - [handle]: 物理监视器句柄
 ///
 /// 异常: 如果保存失败则抛出 StateError
-@riverpod
 Future<void> saveMonitorSettings(Ref ref, int handle) async {
   debugPrint(
     '[Provider] saveMonitorSettings: 开始保存监视器设置, handle=0x${handle.toRadixString(16)}',
@@ -436,7 +456,6 @@ String hex(int value) => value.toRadixString(16).padLeft(2, '0').toUpperCase();
 /// - [hMonitor]: 逻辑监视器句柄
 ///
 /// 返回值: 解析后的 EdidInfo 对象，如果读取失败则返回 null
-@Riverpod(keepAlive: true)
 Future<EdidInfo?> monitorEdid(Ref ref, int hMonitor) async {
   debugPrint(
     '[Provider] monitorEdid: 开始读取 EDID, hMonitor=0x${hMonitor.toRadixString(16)}',

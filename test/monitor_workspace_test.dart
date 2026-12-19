@@ -13,6 +13,7 @@ void main() {
     WidgetTester tester,
     double width, {
     bool complete = false,
+    void Function(int, int, int)? onWrite,
   }) async {
     tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
@@ -53,7 +54,9 @@ void main() {
               maximumValue: 100,
               codeType: 1,
             ),
-            write: (handle, code, value) async {},
+            write: (handle, code, value) async {
+              onWrite?.call(handle, code, value);
+            },
             save: (handle) async {},
           )),
         ],
@@ -225,4 +228,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
   });
+
+  testWidgets(
+    'factory reset requires confirmation and sends just the chosen command',
+    (tester) async {
+      final writes = <(int, int, int)>[];
+      await showWorkspace(
+        tester,
+        1280,
+        complete: true,
+        onWrite: (h, c, v) => writes.add((h, c, v)),
+      );
+      Future<void> tap(String label) async {
+        final item = find.text(label).first;
+        await tester.ensureVisible(item);
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Device');
+      await tap('Save and restore');
+      await tap('Restore…');
+      expect(find.textContaining('Display 1 · #1'), findsOneWidget);
+      await tap('Cancel');
+      expect(writes, isEmpty);
+      await tap('Restore…');
+      await tap('Confirm');
+      expect(writes, [(10, 4, 1)]);
+    },
+  );
 }

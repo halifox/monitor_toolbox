@@ -32,9 +32,18 @@ _useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
       if (!context.mounted || ref.read(key)) return;
       final lock = ref.read(key.notifier);
       final status = ref.read(statusProvider(handle).notifier);
+      final row = ref.read(feedbackProvider((handle, code)).notifier);
+      final old = featureValueProvider((handle: handle, code: code));
+      final previous = ref.read(old.exists)
+          ? ref.read(old).value?.currentValue
+          : null;
+      final last = previous == null
+          ? ''
+          : ' · ${t("上次读取", "Last read")} $previous';
       final id = '0x${hex(code)} → $value';
       lock.state = true;
       status.state = '$id · ${t("正在写入", "Writing…")}';
+      row.state = '${status.state}$last';
       final ok = t('回读已确认', 'Confirmed');
       final sent = t('命令已发送，未确认', 'Sent, unverified');
       final lost = t('已写入，回读失败', 'Written, readback failed');
@@ -55,8 +64,16 @@ _useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
           WriteOutcome.readFailed => '$lost · ${result.error}',
         };
         status.state = '$id · $message';
+        if (row.mounted) {
+          row.state = switch (result.outcome) {
+            WriteOutcome.confirmed => '',
+            WriteOutcome.readFailed => '$id · $lost$last',
+            _ => status.state,
+          };
+        }
       } catch (e) {
         if (status.mounted) status.state = '$id · $failed · $e';
+        if (row.mounted) row.state = '$id · $failed$last';
       } finally {
         if (lock.mounted) lock.state = false;
       }
@@ -82,9 +99,12 @@ Widget? readProblem(
           Tooltip(
             message: data.error.toString(),
             child: Button(
-              onPressed: () => ref.invalidate(
-                featureValueProvider((handle: handle, code: code)),
-              ),
+              onPressed: () {
+                ref.invalidate(feedbackProvider((handle, code)));
+                ref.invalidate(
+                  featureValueProvider((handle: handle, code: code)),
+                );
+              },
               child: Text(context.tr('重试', 'Retry')),
             ),
           ),
@@ -92,7 +112,7 @@ Widget? readProblem(
       ),
     );
   }
-  if (!data.hasValue) {
+  if (data.isLoading || !data.hasValue) {
     return _ControlRow(title: title, control: const ProgressBar());
   }
   return null;
@@ -418,7 +438,8 @@ class ComboBoxListTile extends HookConsumerWidget {
                       final target = staged.value!;
                       await write.submit(
                         target,
-                        action: '$title → ${options[target] ?? target}',
+                        action:
+                            '$title · ${options[current] ?? current ?? "—"} → ${options[target] ?? target}',
                       );
                       if (context.mounted) staged.value = null;
                     }

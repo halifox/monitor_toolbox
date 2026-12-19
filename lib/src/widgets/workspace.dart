@@ -25,6 +25,9 @@ final draftProvider = StateProvider.family<(String, String), int>(
 final historyProvider = StateProvider.family<List<String>, int>(
   (ref, handle) => [],
 );
+final feedbackProvider = StateProvider.family<String, (int, int)>(
+  (ref, key) => "",
+);
 final busyProvider = StateProvider.family<bool, (int, int)>(
   (ref, key) => false,
 );

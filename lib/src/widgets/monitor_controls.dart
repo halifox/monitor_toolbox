@@ -1,3 +1,4 @@
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
@@ -92,7 +93,7 @@ enum Section {
   osd('屏幕菜单', 'OSD', [0xCA, 0xCC, 0xCD, 0xC4]),
   links('连接与传感器', 'Connections and sensor', [0x60, 0xD0, 0x66]),
   power('电源', 'Power', [0xD6, 0xD7]),
-  store('存储与恢复', 'Save and restore', [0xB0]),
+  store('存储当前设置', 'Save settings', [0xB0]),
   partial('恢复部分设置', 'Restore individual settings', [0x05, 0x08, 0x06, 0x0A]),
   reset('恢复全部设置', 'Factory reset', [0x04]),
   maintenance('维护', 'Maintenance', [0x01, 0x02, 0x03, 0x52]),
@@ -424,7 +425,6 @@ Widget control(int handle, int code, AppLocalizations l10n) => switch (code) {
   }),
   0xB0 => ActionListTile(handle, 0xB0, l10n.settings, {
     0x01: l10n.storeCurrentSettings,
-    0x02: l10n.restoreFactoryDefaults,
   }),
   0x20 => SiderListTile(handle, 0x20, l10n.horizontalPosition),
   0x22 => SiderListTile(handle, 0x22, l10n.horizontalSize),
@@ -813,7 +813,21 @@ class MonitorControls extends ConsumerWidget {
     final all = ref.watch(showMissingProvider(handle));
     final names = featureNames(l);
     final children = <Widget>[];
+    bool accepts(int code, int value) {
+      final options = cap?.vcpValues[code];
+      return cap?.vcpCodes.contains(code) == true &&
+          (options == null || options.isEmpty || options.contains(value));
+    }
+
     for (final group in groups) {
+      if (group == Section.reset) {
+        final paths = {if (accepts(4, 1)) 4: 1, if (accepts(0xB0, 2)) 0xB0: 2};
+        if (paths.isNotEmpty) {
+          children.add(_FactoryRestore(handle, paths));
+          continue;
+        }
+      }
+      if (group == Section.store && !accepts(0xB0, 1) && !all) continue;
       final rows = <Widget>[];
       for (final code in group.codes) {
         final access = vcpAccess(code, version: cap?.mccsVersion);
@@ -828,7 +842,7 @@ class MonitorControls extends ConsumerWidget {
           KeyedSubtree(
             key: ValueKey(code),
             child: reason == null
-                ? control(handle, code, l)
+                ? _FeatureRow(handle, code, control(handle, code, l))
                 : ListTile(
                     title: Text(names[code]!),
                     subtitle: Text('0x${hex(code)} · $reason'),
@@ -904,6 +918,94 @@ class MonitorControls extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _FeatureRow extends ConsumerWidget {
+  const _FeatureRow(this.handle, this.code, this.child);
+  final int handle, code;
+  final Widget child;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final feedback = ref.watch(feedbackProvider((handle, code)));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (code >= 0xB7 && code <= 0xBE)
+          Padding(
+            padding: const EdgeInsets.only(left: 14, top: 6),
+            child: Text(
+              'VCP 0x${hex(code)}',
+              style: FluentTheme.of(context).typography.caption,
+            ),
+          ),
+        child,
+        if (feedback.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+            child: Text(feedback),
+          ),
+      ],
+    );
+  }
+}
+
+class _FactoryRestore extends HookConsumerWidget {
+  const _FactoryRestore(this.handle, this.paths);
+  final int handle;
+  final Map<int, int> paths;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context)!;
+    final choice = useState(paths.keys.first);
+    final code = paths.containsKey(choice.value)
+        ? choice.value
+        : paths.keys.first;
+    final busy = paths.keys
+        .map((c) => ref.watch(busyProvider((handle, c))))
+        .toList()
+        .contains(true);
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Text(
+            l.restoreFactoryDefaults,
+            style: FluentTheme.of(context).typography.subtitle,
+          ),
+          Text(
+            context.tr(
+              '自定义设置可能丢失。只会发送所选命令。',
+              'Custom settings may be lost. Only the selected command will be sent.',
+            ),
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              ComboBox<int>(
+                value: code,
+                items: [
+                  for (final e in paths.entries)
+                    ComboBoxItem(
+                      value: e.key,
+                      child: Text('0x${hex(e.key)} / 0x${hex(e.value)}'),
+                    ),
+                ],
+                onChanged: busy
+                    ? null
+                    : (v) {
+                        if (v != null) choice.value = v;
+                      },
+              ),
+            ],
+          ),
+          ActionListTile(handle, code, l.restoreFactoryDefaults, {
+            paths[code]!: '${l.restore}…',
+          }, key: ValueKey(code)),
+        ],
+      ),
     );
   }
 }

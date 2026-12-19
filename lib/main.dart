@@ -67,6 +67,7 @@ class HomePage extends HookConsumerWidget {
       ref.invalidate(logicalMonitorNameProvider);
       ref.invalidate(draftProvider);
       ref.invalidate(busyProvider);
+      ref.invalidate(feedbackProvider);
       ref.invalidate(historyProvider);
       ref.invalidate(statusProvider);
       ref.invalidate(showMissingProvider);
@@ -190,6 +191,10 @@ class HomePage extends HookConsumerWidget {
               ref.invalidate(monitorEdidProvider(selected.id.logical));
               ref.invalidate(logicalMonitorNameProvider(selected.id.logical));
               ref.invalidate(statusProvider(device));
+              for (int code = 0; code <= 255; code++) {
+                final feedback = feedbackProvider((device, code));
+                if (ref.read(feedback.exists)) ref.invalidate(feedback);
+              }
             }
 
             void cycle(int delta) {

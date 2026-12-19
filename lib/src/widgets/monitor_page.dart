@@ -293,76 +293,44 @@ class _Navigation extends HookWidget {
             ),
           );
         }
+        final items = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          child: Wrap(
+            spacing: secondary ? 16 : 8,
+            runSpacing: 8,
+            children: [
+              for (int i = 0; i < labels.length; i++)
+                if (secondary)
+                  RadioButton<int>(
+                    focusNode: nodes[i],
+                    value: i,
+                    content: Text(labels[i]),
+                  )
+                else
+                  ToggleButton(
+                    focusNode: nodes[i],
+                    checked: index == i,
+                    onChanged: (_) => select(i),
+                    child: Text(labels[i]),
+                  ),
+            ],
+          ),
+        );
+        if (secondary) {
+          return RadioGroup<int>(
+            groupValue: index,
+            onChanged: (value) {
+              if (value != null) select(value);
+            },
+            child: items,
+          );
+        }
         return CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.arrowLeft): () => move(-1),
             const SingleActivator(LogicalKeyboardKey.arrowRight): () => move(1),
           },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 2,
-              children: [
-                for (int i = 0; i < labels.length; i++)
-                  if (secondary)
-                    ToggleButton(
-                      focusNode: nodes[i],
-                      checked: index == i,
-                      onChanged: (_) => select(i),
-                      child: Text(labels[i]),
-                    )
-                  else
-                    Semantics(
-                      selected: index == i,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              width: 3,
-                              color: index == i
-                                  ? FluentTheme.of(context).accentColor.light
-                                  : Colors.transparent,
-                            ),
-                          ),
-                        ),
-                        child: Button(
-                          focusNode: nodes[i],
-                          style: ButtonStyle(
-                            shape: const WidgetStatePropertyAll(
-                              RoundedRectangleBorder(
-                                borderRadius: BorderRadius.all(
-                                  Radius.circular(4),
-                                ),
-                              ),
-                            ),
-                            backgroundColor: WidgetStateProperty.resolveWith(
-                              (states) => states.contains(WidgetState.hovered)
-                                  ? Colors.white.withValues(alpha: 0.07)
-                                  : Colors.transparent,
-                            ),
-                            padding: WidgetStatePropertyAll(
-                              EdgeInsets.symmetric(
-                                horizontal: box.maxWidth < 500 ? 7 : 14,
-                                vertical: 8,
-                              ),
-                            ),
-                          ),
-                          onPressed: () => select(i),
-                          child: Text(
-                            labels[i],
-                            style: TextStyle(
-                              fontWeight: index == i
-                                  ? FontWeight.w600
-                                  : FontWeight.normal,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-              ],
-            ),
-          ),
+          child: items,
         );
       },
     );

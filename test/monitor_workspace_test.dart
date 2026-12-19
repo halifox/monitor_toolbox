@@ -13,6 +13,8 @@ void main() {
     WidgetTester tester,
     double width, {
     bool complete = false,
+    bool limited = false,
+    void Function(int)? onRead,
     void Function(int, int, int)? onWrite,
   }) async {
     tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
@@ -42,18 +44,23 @@ void main() {
             ),
           ),
           monitorIoProvider.overrideWithValue((
-            capabilities: (handle) async => CapabilitiesInfo.parse(
-              complete
-                  ? '(vcp(${List.generate(256, hex).join(" ")})mccs_ver(2.2))'
-                  : '(vcp(10 12 60(11 12))mccs_ver(2.2))',
-            ),
+            capabilities: (handle) async => limited
+                ? throw StateError('no capabilities')
+                : CapabilitiesInfo.parse(
+                    complete
+                        ? '(vcp(${List.generate(256, hex).join(" ")})mccs_ver(2.2))'
+                        : '(vcp(10 12 60(11 12))mccs_ver(2.2))',
+                  ),
             timing: (handle) async =>
                 (horizontalHz: 67500, verticalHz: 60, status: 0),
-            read: (handle, code) async => VcpReadResult(
-              currentValue: code == 0x60 ? 0x11 : 42,
-              maximumValue: 100,
-              codeType: 1,
-            ),
+            read: (handle, code) async {
+              onRead?.call(code);
+              return VcpReadResult(
+                currentValue: code == 0x60 ? 0x11 : 42,
+                maximumValue: 100,
+                codeType: 1,
+              );
+            },
             write: (handle, code, value) async {
               onWrite?.call(handle, code, value);
             },
@@ -255,6 +262,64 @@ void main() {
       await tap('Restore…');
       await tap('Confirm');
       expect(writes, [(10, 4, 1)]);
+    },
+  );
+
+  testWidgets(
+    'coalesces slider steps and cancels a keyboard draft with Escape',
+    (tester) async {
+      final writes = <(int, int, int)>[];
+      await showWorkspace(
+        tester,
+        1280,
+        onWrite: (h, c, v) => writes.add((h, c, v)),
+      );
+      final slider = find.byKey(const ValueKey('slider-10-16'));
+      tester.widget<Focus>(slider).focusNode!.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(writes, isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(writes, isEmpty);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(writes, [(10, 0x10, 44)]);
+      expect(find.textContaining('Device returned 42'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'limits probes after capability failure and retries one failed feature',
+    (tester) async {
+      final reads = <int>[];
+      await showWorkspace(
+        tester,
+        320,
+        limited: true,
+        onRead: (code) {
+          if (code == 0x12 && !reads.contains(code)) {
+            reads.add(code);
+            throw StateError('read failed');
+          }
+          reads.add(code);
+        },
+      );
+      await tester.tap(displayTwo);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Limited controls'), findsOneWidget);
+      expect(find.text('Read failed'), findsOneWidget);
+      expect(reads.toSet(), {0x10, 0x12, 0x60, 0x62});
+      final retry = find.text('Retry').last;
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.text('Read failed'), findsNothing);
+      expect(reads.length, 5);
+      expect(reads.last, 0x12);
     },
   );
 }

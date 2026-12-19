@@ -249,8 +249,15 @@ class SiderListTile extends HookConsumerWidget {
     final editor = useTextEditingController();
     final reading = vcpReadResult.value?.currentValue;
     final timer = useRef<Timer?>(null);
+    final sliderFocus = useFocusNode(
+      descendantsAreFocusable: false,
+      canRequestFocus: enabled,
+    );
+    final focused = useState(false);
     useEffect(() {
-      editor.text = reading?.toString() ?? '';
+      editor.text = write.pending && draft.value != null
+          ? draft.value!.round().toString()
+          : reading?.toString() ?? '';
       return () => timer.value?.cancel();
     }, [reading, write.pending, enabled]);
     if (problem != null) return problem;
@@ -277,9 +284,20 @@ class SiderListTile extends HookConsumerWidget {
         children: [
           Expanded(
             child: Focus(
+              key: ValueKey('slider-$handle-$code'),
+              focusNode: sliderFocus,
+              onFocusChange: (v) => focused.value = v,
+              canRequestFocus: enabled,
+              descendantsAreFocusable: false,
               onKeyEvent: (_, e) {
                 if (e is KeyUpEvent || !enabled) return KeyEventResult.ignored;
                 final key = e.logicalKey;
+                if (key == LogicalKeyboardKey.escape) {
+                  timer.value?.cancel();
+                  draft.value = null;
+                  editor.text = '$reading';
+                  return KeyEventResult.handled;
+                }
                 if (![
                   LogicalKeyboardKey.arrowRight,
                   LogicalKeyboardKey.arrowLeft,
@@ -293,7 +311,9 @@ class SiderListTile extends HookConsumerWidget {
                         key == LogicalKeyboardKey.arrowUp
                     ? 1
                     : -1;
-                final next = (value + delta).clamp(0, maximum).toDouble();
+                final next = ((draft.value ?? value) + delta)
+                    .clamp(0, maximum)
+                    .toDouble();
                 preview(next);
                 timer.value?.cancel();
                 timer.value = Timer(
@@ -302,13 +322,20 @@ class SiderListTile extends HookConsumerWidget {
                 );
                 return KeyEventResult.handled;
               },
-              child: Slider(
-                label: value.toStringAsFixed(0),
-                min: 0,
-                max: maximum.toDouble(),
-                value: value.clamp(0, maximum.toDouble()),
-                onChanged: enabled ? preview : null,
-                onChangeEnd: enabled ? commit : null,
+              child: FocusBorder(
+                focused: focused.value,
+                child: Slider(
+                  onChangeStart: (_) {
+                    timer.value?.cancel();
+                    sliderFocus.requestFocus();
+                  },
+                  label: value.toStringAsFixed(0),
+                  min: 0,
+                  max: maximum.toDouble(),
+                  value: value.clamp(0, maximum.toDouble()),
+                  onChanged: enabled ? preview : null,
+                  onChangeEnd: enabled ? commit : null,
+                ),
               ),
             ),
           ),

@@ -69,6 +69,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get controlCodesSupported => '支持的控制代码';
 
   @override
+  String monitorTimingSummary(int horizontal, int vertical, String status) {
+    return '水平 $horizontal Hz · 垂直 $vertical Hz · 状态 $status';
+  }
+
+  @override
   String get currentTiming => '当前时序';
 
   @override

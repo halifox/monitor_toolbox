@@ -22,6 +22,14 @@
   "commandInterface": "Command Interface",
   "capabilitiesString": "Capabilities string",
   "controlCodesSupported": "Control codes supported",
+  "monitorTimingSummary": "Horizontal {horizontal} Hz · Vertical {vertical} Hz · Status {status}",
+  "@monitorTimingSummary": {
+    "placeholders": {
+      "horizontal": {"type": "int"},
+      "vertical": {"type": "int"},
+      "status": {"type": "String"}
+    }
+  },
   "currentTiming": "Current timing",
   "mccsCompliance": "MCCS compliance",
   "commandLineEditor": "Command-line editor",

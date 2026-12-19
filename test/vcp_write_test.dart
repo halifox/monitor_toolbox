@@ -36,6 +36,7 @@ void main() {
             }
           },
           save: (_) async {},
+          timing: (_) async => (horizontalHz: 67500, verticalHz: 60, status: 0),
         )),
       ],
     );

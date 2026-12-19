@@ -68,6 +68,26 @@ class SupportedVcpCodesTile extends StatelessWidget {
   }
 }
 
+class CurrentTimingTile extends ConsumerWidget {
+  const CurrentTimingTile(this.handle, {super.key});
+
+  final int handle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    return StaticTextListTile(
+      l10n.currentTiming,
+      ref.watch(monitorTimingProvider(handle)),
+      (value) => l10n.monitorTimingSummary(
+        value.horizontalHz,
+        value.verticalHz,
+        '0x${hex(value.status)}',
+      ),
+    );
+  }
+}
+
 class StaticTextListTile<T extends Object> extends StatelessWidget {
   const StaticTextListTile(
     this.title,

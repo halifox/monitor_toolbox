@@ -69,6 +69,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get controlCodesSupported => 'Control codes supported';
 
   @override
+  String monitorTimingSummary(int horizontal, int vertical, String status) {
+    return 'Horizontal $horizontal Hz · Vertical $vertical Hz · Status $status';
+  }
+
+  @override
   String get currentTiming => 'Current timing';
 
   @override

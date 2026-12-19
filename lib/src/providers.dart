@@ -29,6 +29,7 @@ final logicalMonitorNameProvider = Provider.family<String, int>(
 final monitorIoProvider = Provider(
   (_) => (
     capabilities: _readCapabilities,
+    timing: _readTiming,
     read: _readVcp,
     write: _writeVcp,
     save: _saveSettings,
@@ -44,6 +45,31 @@ final monitorCapabilitiesProvider =
           .watch(_monitorRequestQueuesProvider)
           .run(handle, () => io.capabilities(handle));
     }, retry: (_, _) => null);
+
+typedef MonitorTiming = ({int horizontalHz, int verticalHz, int status});
+
+final monitorTimingProvider = FutureProvider.autoDispose
+    .family<MonitorTiming, int>((ref, handle) {
+      final io = ref.watch(monitorIoProvider);
+      return ref
+          .watch(_monitorRequestQueuesProvider)
+          .run(handle, () => io.timing(handle));
+    }, retry: (_, _) => null);
+
+Future<MonitorTiming> _readTiming(int handle) => Isolate.run(
+  () => using((arena) {
+    final report = arena<McTimingReport>();
+    if (getTimingReport(handle, report) == 0) {
+      final error = getLastError();
+      throw StateError('Failed to read monitor timing, Win32 error $error.');
+    }
+    return (
+      horizontalHz: report.ref.horizontalFrequencyInHertz,
+      verticalHz: report.ref.verticalFrequencyInHertz,
+      status: report.ref.timingStatusByte,
+    );
+  }),
+);
 
 Future<CapabilitiesInfo?> _optionalCapabilities(
   Future<CapabilitiesInfo> pending,

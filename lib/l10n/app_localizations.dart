@@ -213,6 +213,12 @@ abstract class AppLocalizations {
   /// **'Control codes supported'**
   String get controlCodesSupported;
 
+  /// No description provided for @monitorTimingSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Horizontal {horizontal} Hz · Vertical {vertical} Hz · Status {status}'**
+  String monitorTimingSummary(int horizontal, int vertical, String status);
+
   /// No description provided for @currentTiming.
   ///
   /// In en, this message translates to:

@@ -19,6 +19,7 @@
   "commandInterface": "命令接口",
   "capabilitiesString": "功能字符串",
   "controlCodesSupported": "支持的控制代码",
+  "monitorTimingSummary": "水平 {horizontal} Hz · 垂直 {vertical} Hz · 状态 {status}",
   "currentTiming": "当前时序",
   "mccsCompliance": "MCCS 兼容性",
   "commandLineEditor": "命令行编辑器",

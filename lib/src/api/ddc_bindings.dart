@@ -744,3 +744,58 @@ final SetupDiGetDeviceInstanceIdDart setupDiGetDeviceInstanceIdW = setupapi
       SetupDiGetDeviceInstanceIdNative,
       SetupDiGetDeviceInstanceIdDart
     >('SetupDiGetDeviceInstanceIdW');
+
+final class SpDeviceInterfaceData extends ffi.Struct {
+  @ffi.Uint32()
+  external int cbSize;
+
+  external GUID interfaceClassGuid;
+
+  @ffi.Uint32()
+  external int flags;
+
+  @ffi.IntPtr()
+  external int reserved;
+}
+
+final setupDiCreateDeviceInfoList = setupapi
+    .lookupFunction<
+      ffi.IntPtr Function(ffi.Pointer<GUID>, ffi.IntPtr),
+      int Function(ffi.Pointer<GUID>, int)
+    >('SetupDiCreateDeviceInfoList');
+
+final setupDiOpenDeviceInterfaceW = setupapi
+    .lookupFunction<
+      ffi.Int32 Function(
+        ffi.IntPtr,
+        ffi.Pointer<Utf16>,
+        ffi.Uint32,
+        ffi.Pointer<SpDeviceInterfaceData>,
+      ),
+      int Function(
+        int,
+        ffi.Pointer<Utf16>,
+        int,
+        ffi.Pointer<SpDeviceInterfaceData>,
+      )
+    >('SetupDiOpenDeviceInterfaceW');
+
+final setupDiGetDeviceInterfaceDetailW = setupapi
+    .lookupFunction<
+      ffi.Int32 Function(
+        ffi.IntPtr,
+        ffi.Pointer<SpDeviceInterfaceData>,
+        ffi.Pointer<ffi.Void>,
+        ffi.Uint32,
+        ffi.Pointer<ffi.Uint32>,
+        ffi.Pointer<SpDevinfoData>,
+      ),
+      int Function(
+        int,
+        ffi.Pointer<SpDeviceInterfaceData>,
+        ffi.Pointer<ffi.Void>,
+        int,
+        ffi.Pointer<ffi.Uint32>,
+        ffi.Pointer<SpDevinfoData>,
+      )
+    >('SetupDiGetDeviceInterfaceDetailW');

@@ -32,6 +32,10 @@ class AdvancedVcpPanel extends HookConsumerWidget {
     final cap = monitorCapabilitiesProvider(handle);
     final caps = ref.watch(cap.exists) ? ref.watch(cap).value : null;
     useListenable(codeInput);
+    useListenable(valueInput);
+    final value = int.tryParse(valueInput.text.trim());
+    final validValue = value != null && value >= 0 && value <= 65535;
+    final lastWrite = useState<int?>(null);
     void saveDraft(String _) => ref.read(draftProvider(handle).notifier).state =
         (codeInput.text, valueInput.text);
     final raw = codeInput.text.trim().replaceFirst(
@@ -44,9 +48,14 @@ class AdvancedVcpPanel extends HookConsumerWidget {
     final access = selected == null
         ? null
         : vcpAccess(selected, version: caps?.mccsVersion);
-    final readOnly = access == VcpAccess.readOnly || access == VcpAccess.table;
+    final readOnly =
+        selected == null ||
+        access == VcpAccess.readOnly ||
+        access == VcpAccess.table;
     final writeOnly =
-        access == VcpAccess.writeOnly || access == VcpAccess.table;
+        selected == null ||
+        access == VcpAccess.writeOnly ||
+        access == VcpAccess.table;
     final name = featureNames(l10n)[selected] ?? t('未知功能', 'Unknown feature');
     final claimed = caps == null
         ? '—'
@@ -64,31 +73,20 @@ class AdvancedVcpPanel extends HookConsumerWidget {
       error.value = null;
       result.value = null;
 
-      final input = codeInput.text.trim().replaceFirst(
-        RegExp(r'^0x', caseSensitive: false),
-        '',
-      );
-      final code = RegExp(r'^[0-9a-fA-F]{1,2}$').hasMatch(input)
-          ? int.parse(input, radix: 16)
-          : null;
-      if (code == null) {
-        error.value = l10n.advancedVcpInvalidCode;
+      final code = selected;
+      if (code == null ||
+          locked ||
+          (write ? (readOnly || !validValue) : writeOnly)) {
         return;
       }
-
-      final value = int.tryParse(valueInput.text.trim());
-      if (write && (value == null || value < 0 || value > 0xFFFF)) {
-        error.value = l10n.advancedVcpInvalidValue;
-        return;
-      }
-
+      lastWrite.value = null;
       if (write &&
           !await confirmRequest(
             context,
             handle,
             code,
             value!,
-            '${l10n.write} · $name',
+            '${l10n.write} · $name · $claimed',
           )) {
         return;
       }
@@ -123,6 +121,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
             reading.codeType,
           );
         }
+        if (context.mounted && write) lastWrite.value = code;
         record(message);
         if (context.mounted) result.value = message;
       } catch (failure) {
@@ -193,13 +192,17 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                     child: Text(l10n.advancedVcpRead),
                   ),
                   Button(
-                    onPressed: busy.value || locked || readOnly
+                    onPressed: busy.value || locked || readOnly || !validValue
                         ? null
                         : () => execute(write: true),
                     child: Text(l10n.write),
                   ),
                 ],
               ),
+              if (codeInput.text.trim().isNotEmpty && selected == null)
+                Text(l10n.advancedVcpInvalidCode),
+              if (valueInput.text.trim().isNotEmpty && !validValue)
+                Text(l10n.advancedVcpInvalidValue),
               if (access != null)
                 Text('$name · ${context.permission(access)} · $claimed'),
               if (busy.value) const ProgressBar(),
@@ -212,6 +215,13 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                   onPressed: () =>
                       Clipboard.setData(ClipboardData(text: result.value!)),
                   child: Text(t('复制结果', 'Copy result')),
+                ),
+              if (lastWrite.value != null &&
+                  lastWrite.value == selected &&
+                  !writeOnly)
+                Button(
+                  onPressed: locked ? null : () => execute(write: false),
+                  child: Text(t('读取验证', 'Read back')),
                 ),
               if (history.isNotEmpty)
                 SoftGroup(

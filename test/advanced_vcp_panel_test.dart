@@ -52,6 +52,7 @@ void main() {
       );
 
       await tester.enterText(codeField, 'e1');
+      await tester.pump();
       await tester.tap(find.text('Read'));
       await tester.pump();
       expect(requests, [(42, 0xE1, null)]);
@@ -69,6 +70,7 @@ void main() {
 
       await tester.enterText(codeField, '0XE1');
       await tester.enterText(valueField, '0x0032');
+      await tester.pump();
       await tester.tap(find.text('Write'));
       await tester.pumpAndSettle();
       expect(requests, [(42, 0xE1, null)]);
@@ -76,6 +78,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests, [(42, 0xE1, null), (42, 0xE1, 50)]);
       expect(find.textContaining('Sent value 50 (0x32)'), findsOneWidget);
+      final verify = find.text('Read back');
+      await tester.ensureVisible(verify);
+      await tester.tap(verify);
+      await tester.pumpAndSettle();
+      expect(requests.last, (42, 0xE1, null));
+      expect(requests.length, 3);
     },
   );
 
@@ -94,7 +102,11 @@ void main() {
     );
 
     await tester.enterText(codeField, '0x100');
-    await tester.tap(find.text('Read'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Button>(find.widgetWithText(Button, 'Read')).onPressed,
+      isNull,
+    );
     await tester.pumpAndSettle();
     expect(readCount, 0);
     expect(
@@ -104,7 +116,11 @@ void main() {
 
     await tester.enterText(codeField, '0x10');
     await tester.enterText(valueField, '-1');
-    await tester.tap(find.text('Write'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Button>(find.widgetWithText(Button, 'Write')).onPressed,
+      isNull,
+    );
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Enter a value from 0 to 65535'),

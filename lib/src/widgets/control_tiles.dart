@@ -137,6 +137,49 @@ class SupportedVcpCodesTile extends StatelessWidget {
   }
 }
 
+class SignalSummary extends ConsumerWidget {
+  const SignalSummary(
+    this.logical,
+    this.physical, {
+    super.key,
+    this.details = false,
+  });
+  final int logical, physical;
+  final bool details;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(displayModeProvider(logical)).value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        if (mode != null) ...[
+          Text(context.tr('Windows 当前显示模式', 'Windows current mode')),
+          Text(
+            '${mode.width} × ${mode.height} · ${mode.hz > 1 ? mode.hz : "—"} Hz',
+            style: FluentTheme.of(context).typography.subtitle,
+          ),
+        ],
+        if (details || mode == null) ...[
+          Text(context.tr('DDC/CI 时序报告（原始值）', 'DDC/CI timing report (raw)')),
+          CurrentTimingTile(physical),
+          if (ref.watch(monitorTimingProvider(physical)).value
+              case final report?
+              when mode != null &&
+                  mode.hz > 1 &&
+                  (report.verticalHz - mode.hz).abs() > 1)
+            Text(
+              context.tr(
+                '设备报告与 Windows 刷新率不一致，请以当前显示模式为准。',
+                'The reported frequency differs from the Windows refresh rate.',
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
 class CurrentTimingTile extends ConsumerWidget {
   const CurrentTimingTile(this.handle, {super.key});
   final int handle;

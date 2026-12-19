@@ -105,7 +105,7 @@ class MonitorPage extends HookConsumerWidget {
               t('当前信号', 'Current signal'),
               style: FluentTheme.of(context).typography.subtitle,
             ),
-            Card(child: CurrentTimingTile(handle)),
+            Card(child: SignalSummary(logicalHandle, handle)),
             Text(
               t('设备身份', 'Identity'),
               style: FluentTheme.of(context).typography.subtitle,

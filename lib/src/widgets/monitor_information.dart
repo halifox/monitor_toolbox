@@ -178,9 +178,10 @@ class MonitorInformation extends HookConsumerWidget {
       win32 = '—';
     }
     final info = edid.value;
+    final mode = ref.watch(displayModeProvider(logicalHandle)).value;
     final timing = ref.watch(monitorTimingProvider(handle)).value;
     final summary =
-        'EDID   ${info?.manufacturerName ?? "—"}\nProduct   ${info?.productCode ?? "—"}\nS/N   ${info?.serialNumber ?? "—"}\nWin32   $win32\nDDC model   ${cap?.model ?? "—"}\nMCCS   ${cap?.mccsVersion ?? "—"}\nTiming   ${timing ?? "—"}';
+        'EDID   ${info?.manufacturerName ?? "—"}\nProduct   ${info?.productCode ?? "—"}\nS/N   ${info?.serialNumber ?? "—"}\nWin32   $win32\nDDC model   ${cap?.model ?? "—"}\nMCCS   ${cap?.mccsVersion ?? "—"}\nWindows   ${mode ?? "—"}\nDDC timing   ${timing ?? "—"}';
     return Pair(
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,12 +202,15 @@ class MonitorInformation extends HookConsumerWidget {
                 child: Text(t('复制设备信息', 'Copy identity')),
               ),
               Button(
-                onPressed: () => ref.invalidate(monitorTimingProvider(handle)),
+                onPressed: () {
+                  ref.invalidate(displayModeProvider(logicalHandle));
+                  ref.invalidate(monitorTimingProvider(handle));
+                },
                 child: Text(t('重新读取时序', 'Reload timing')),
               ),
             ],
           ),
-          CurrentTimingTile(handle),
+          Card(child: SignalSummary(logicalHandle, handle, details: true)),
           Card(
             child: Text(
               'Win32    $win32\nDDC model    ${cap?.model ?? "—"}\nEDID    ${info?.displayName ?? info?.manufacturerName ?? "—"}',

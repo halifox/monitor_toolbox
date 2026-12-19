@@ -62,6 +62,7 @@ class HomePage extends HookConsumerWidget {
       ref.invalidate(saveMonitorSettingsProvider);
       ref.invalidate(featureValueProvider);
       ref.invalidate(monitorCapabilitiesProvider);
+      ref.invalidate(displayModeProvider);
       ref.invalidate(monitorTimingProvider);
       ref.invalidate(monitorEdidProvider);
       ref.invalidate(logicalMonitorNameProvider);
@@ -187,6 +188,7 @@ class HomePage extends HookConsumerWidget {
             void refresh() {
               if (device == null) return;
               ref.invalidate(monitorCapabilitiesProvider(device));
+              ref.invalidate(displayModeProvider(selected.id.logical));
               ref.invalidate(monitorTimingProvider(device));
               ref.invalidate(monitorEdidProvider(selected.id.logical));
               ref.invalidate(logicalMonitorNameProvider(selected.id.logical));

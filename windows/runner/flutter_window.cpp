@@ -40,6 +40,25 @@ LRESULT CALLBACK OverlayProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
   return DefWindowProcW(hwnd, message, wp, lp);
 }
 
+// Use the selected logical display, not the primary adapter or EDID preference.
+flutter::EncodableValue CurrentMode(const flutter::EncodableValue* argument) {
+  if (!argument) return {};
+  const auto handle = argument->TryGetLongValue();
+  if (!handle) return {};
+  MONITORINFOEXW info{};
+  info.cbSize = sizeof(info);
+  DEVMODEW mode{};
+  mode.dmSize = static_cast<WORD>(sizeof(mode));
+  if (!GetMonitorInfoW(reinterpret_cast<HMONITOR>(*handle), &info) ||
+      !EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode)) {
+    return {};
+  }
+  return flutter::EncodableValue(flutter::EncodableList{
+      flutter::EncodableValue(static_cast<int32_t>(mode.dmPelsWidth)),
+      flutter::EncodableValue(static_cast<int32_t>(mode.dmPelsHeight)),
+      flutter::EncodableValue(static_cast<int32_t>(mode.dmDisplayFrequency))});
+}
+
 bool Identify(const flutter::EncodableValue* arguments) {
   const auto* args = std::get_if<flutter::EncodableList>(arguments);
   if (!args || args->size() != 2) return false;
@@ -108,6 +127,16 @@ bool FlutterWindow::OnCreate() {
       result->Success();
     } else {
       result->Error("identify", "Could not identify this logical display");
+    }
+  });
+  flutter::MethodChannel<flutter::EncodableValue> mode(
+      flutter_controller_->engine()->messenger(), "monitor_toolbox/display_mode",
+      &flutter::StandardMethodCodec::GetInstance());
+  mode.SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() == "current") {
+      result->Success(CurrentMode(call.arguments()));
+    } else {
+      result->NotImplemented();
     }
   });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());

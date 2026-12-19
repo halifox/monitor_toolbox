@@ -3,6 +3,7 @@ import 'dart:ffi' as ffi;
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'package:ffi/ffi.dart';
 import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
@@ -76,6 +77,21 @@ final monitorCapabilitiesProvider =
       return ref
           .watch(_monitorRequestQueuesProvider)
           .run(handle, () => io.capabilities(handle));
+    }, retry: (_, _) => null);
+
+typedef DisplayMode = ({int width, int height, int hz});
+
+final displayModeProvider = FutureProvider.autoDispose
+    .family<DisplayMode?, int>((ref, logical) async {
+      const channel = MethodChannel('monitor_toolbox/display_mode');
+      final values = await channel.invokeListMethod<int>('current', logical);
+      if (values == null ||
+          values.length != 3 ||
+          values[0] <= 0 ||
+          values[1] <= 0) {
+        return null;
+      }
+      return (width: values[0], height: values[1], hz: values[2]);
     }, retry: (_, _) => null);
 
 typedef MonitorTiming = ({int horizontalHz, int verticalHz, int status});

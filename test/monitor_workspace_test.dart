@@ -366,4 +366,25 @@ void main() {
       expect(find.textContaining('Sent, unverified'), findsWidgets);
     },
   );
+
+  testWidgets(
+    'distinguishes Windows current mode from the monitor timing report',
+    (tester) async {
+      const channel = MethodChannel('monitor_toolbox/display_mode');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'current');
+        expect(call.arguments, 1);
+        return [3840, 2160, 160];
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await showWorkspace(tester, 1280);
+      expect(find.textContaining('3840 × 2160 · 160 Hz'), findsOneWidget);
+      expect(find.textContaining('Horizontal 67500 Hz'), findsNothing);
+      await tester.tap(find.text('Device information'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('3840 × 2160 · 160 Hz'), findsOneWidget);
+      expect(find.textContaining('Horizontal 67500 Hz'), findsOneWidget);
+    },
+  );
 }

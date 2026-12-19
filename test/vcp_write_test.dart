@@ -20,6 +20,7 @@ void main() {
           ),
           read: (handle, code) async {
             calls.add(('read', handle, code));
+            if (values[code] == 47) throw StateError('lost reply');
             return VcpReadResult(
               currentValue: values[code] ?? 0,
               maximumValue: 100,
@@ -32,7 +33,7 @@ void main() {
             if (code == 0x05) {
               values.addAll({0x10: 50, 0x12: 60});
             } else {
-              values[code] = value;
+              values[code] = value == 46 ? 45 : value;
             }
           },
           save: (_) async {},
@@ -64,9 +65,18 @@ void main() {
     final write = container.read(writeVcpProvider);
     await expectLater(write(1, 0x10, 99), throwsStateError);
     expect(container.read(brightness).requireValue.currentValue, 70);
-    expect(await write(1, 0x10, 45), isTrue);
+    expect((await write(1, 0x10, 45)).outcome, WriteOutcome.confirmed);
     expect(container.read(brightness).requireValue.currentValue, 45);
     await expectLater(write(1, 0x10, 101, maximum: 100), throwsRangeError);
+  });
+
+  test('separates sent commands, mismatches and lost replies', () async {
+    final write = container.read(writeVcpProvider);
+    expect((await write(1, 0x04, 1)).outcome, WriteOutcome.sent);
+    final result = await write(1, 0x10, 46);
+    expect(result.outcome, WriteOutcome.mismatch);
+    expect(result.actual, 45);
+    expect((await write(1, 0x10, 47)).outcome, WriteOutcome.readFailed);
   });
 
   test(

@@ -23,7 +23,7 @@ _useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
           value,
           maximum: maximum,
         );
-        if (context.mounted && !confirmed) {
+        if (context.mounted && confirmed.outcome != WriteOutcome.confirmed) {
           displayInfoBar(
             context,
             builder: (_, close) => InfoBar(title: Text(l10n.vcpCommandSent)),

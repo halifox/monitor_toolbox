@@ -115,7 +115,7 @@ final featureValueProvider =
       if (access != VcpAccess.readOnly && access != VcpAccess.readWrite) {
         throw UnsupportedError('VCP ${hex(feature.code)} has no scalar read');
       }
-      if (!_canProbeVcp(feature.code, capabilities)) {
+      if (!canProbeVcp(feature.code, capabilities)) {
         throw UnsupportedError('VCP ${hex(feature.code)} was not advertised');
       }
       if (!ref.mounted) throw StateError('VCP read was disposed');
@@ -125,7 +125,7 @@ final featureValueProvider =
       );
     }, retry: (_, _) => null);
 
-bool _canProbeVcp(int code, CapabilitiesInfo? capabilities) {
+bool canProbeVcp(int code, CapabilitiesInfo? capabilities) {
   final advertised = capabilities?.vcpCodes;
   if (advertised != null && advertised.isNotEmpty) {
     return advertised.contains(code);
@@ -134,6 +134,11 @@ bool _canProbeVcp(int code, CapabilitiesInfo? capabilities) {
 }
 
 /// Returns true if a readable value was refreshed after the write.
+enum WriteOutcome { confirmed, sent, mismatch, readFailed }
+
+typedef WriteResult = ({WriteOutcome outcome, int? actual, Object? error});
+const sent = (outcome: WriteOutcome.sent, actual: null, error: null);
+
 final writeVcpProvider = Provider((ref) {
   final io = ref.watch(monitorIoProvider);
   final queues = ref.watch(_monitorRequestQueuesProvider);
@@ -143,7 +148,7 @@ final writeVcpProvider = Provider((ref) {
     );
     final access = vcpAccess(code, version: capabilities?.mccsVersion);
     if ((access != VcpAccess.readWrite && access != VcpAccess.writeOnly) ||
-        !_canProbeVcp(code, capabilities) ||
+        !canProbeVcp(code, capabilities) ||
         (access == VcpAccess.writeOnly &&
             !(capabilities?.vcpCodes.contains(code) ?? false))) {
       throw UnsupportedError('VCP ${hex(code)} has no supported scalar write');
@@ -162,7 +167,7 @@ final writeVcpProvider = Provider((ref) {
 
     if (!ref.mounted) throw StateError('VCP write was disposed');
     await queues.run(handle, () => io.write(handle, code, value));
-    if (!ref.mounted || code == 0x60 || code == 0xD6) return false;
+    if (!ref.mounted || code == 0x60 || code == 0xD6) return sent;
 
     final affected = _vcpValuesAffectedByWrite(
       ref,
@@ -171,20 +176,32 @@ final writeVcpProvider = Provider((ref) {
       value,
       access,
     );
-    var confirmed = false;
+    WriteResult feedback = sent;
     await Future.wait(
       affected.map((affectedCode) async {
         try {
           final result = await ref.refresh(
             featureValueProvider((handle: handle, code: affectedCode)).future,
           );
-          if (affectedCode == code) confirmed = result.currentValue == value;
-        } catch (_) {
-          // The write succeeded. Read failures are displayed by the read provider.
+          if (affectedCode == code) {
+            feedback = (
+              outcome: result.currentValue == value
+                  ? WriteOutcome.confirmed
+                  : WriteOutcome.mismatch,
+              actual: result.currentValue,
+              error: null,
+            );
+          }
+        } catch (error) {
+          feedback = (
+            outcome: WriteOutcome.readFailed,
+            actual: null,
+            error: error,
+          );
         }
       }),
     );
-    return confirmed;
+    return feedback;
   };
 });
 

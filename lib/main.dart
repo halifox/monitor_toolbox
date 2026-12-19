@@ -43,6 +43,7 @@ class HomePage extends HookConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final selectedId = useState<_MonitorId?>(null);
     final narrowDetail = useState(false);
+    final selectedSection = useState(0);
     final logicalMonitors = ref.watch(logicalMonitorsProvider);
     final entries = <_MonitorEntry>[];
     for (final logical in logicalMonitors) {
@@ -231,6 +232,9 @@ class HomePage extends HookConsumerWidget {
                                     : MonitorPage(
                                         selected.id.physical!,
                                         selected.id.logical,
+                                        initialSection: selectedSection.value,
+                                        onSectionChanged: (index) =>
+                                            selectedSection.value = index,
                                       ),
                               ),
                             ],

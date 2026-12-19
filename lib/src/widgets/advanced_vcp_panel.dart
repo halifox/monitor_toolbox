@@ -6,9 +6,14 @@ import 'package:monitor_toolbox/src/providers.dart';
 import 'package:monitor_toolbox/src/widgets/soft_group.dart';
 
 class AdvancedVcpPanel extends HookConsumerWidget {
-  const AdvancedVcpPanel(this.handle, {super.key});
+  const AdvancedVcpPanel(
+    this.handle, {
+    super.key,
+    this.initiallyExpanded = false,
+  });
 
   final int handle;
+  final bool initiallyExpanded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -72,6 +77,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
 
     return SoftGroup(
       title: l10n.advancedVcp,
+      initiallyExpanded: initiallyExpanded,
       children: [
         Padding(
           padding: const EdgeInsets.all(12),

@@ -117,6 +117,36 @@ abstract class AppLocalizations {
   /// **'Could not apply the display setting.'**
   String get vcpWriteFailed;
 
+  /// No description provided for @monitorControlsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Controls'**
+  String get monitorControlsTab;
+
+  /// No description provided for @monitorInformationTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Device information'**
+  String get monitorInformationTab;
+
+  /// No description provided for @monitorDiagnosticsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics'**
+  String get monitorDiagnosticsTab;
+
+  /// No description provided for @copyProtocolData.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copyProtocolData;
+
+  /// No description provided for @protocolDataCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get protocolDataCopied;
+
   /// No description provided for @monitorListTitle.
   ///
   /// In en, this message translates to:
@@ -845,7 +875,7 @@ abstract class AppLocalizations {
   /// No description provided for @luminance.
   ///
   /// In en, this message translates to:
-  /// **'Luminance'**
+  /// **'Brightness'**
   String get luminance;
 
   /// No description provided for @fleshToneEnhancement.

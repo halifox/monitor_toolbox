@@ -21,6 +21,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vcpWriteFailed => '无法应用显示器设置。';
 
   @override
+  String get monitorControlsTab => '控制';
+
+  @override
+  String get monitorInformationTab => '设备信息';
+
+  @override
+  String get monitorDiagnosticsTab => '诊断';
+
+  @override
+  String get copyProtocolData => '复制';
+
+  @override
+  String get protocolDataCopied => '已复制';
+
+  @override
   String get monitorListTitle => '显示器';
 
   @override

@@ -21,6 +21,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vcpWriteFailed => 'Could not apply the display setting.';
 
   @override
+  String get monitorControlsTab => 'Controls';
+
+  @override
+  String get monitorInformationTab => 'Device information';
+
+  @override
+  String get monitorDiagnosticsTab => 'Diagnostics';
+
+  @override
+  String get copyProtocolData => 'Copy';
+
+  @override
+  String get protocolDataCopied => 'Copied';
+
+  @override
   String get monitorListTitle => 'Displays';
 
   @override
@@ -404,7 +419,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clock => 'Clock';
 
   @override
-  String get luminance => 'Luminance';
+  String get luminance => 'Brightness';
 
   @override
   String get fleshToneEnhancement => 'Flesh tone enhancement';

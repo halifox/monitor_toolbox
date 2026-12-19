@@ -22,15 +22,11 @@ class MonitorToolboxApp extends HookConsumerWidget {
     return FluentApp(
       debugShowCheckedModeBanner: false,
       title: 'monitor_toolbox',
-      theme: FluentThemeData(
-        brightness: Brightness.dark,
-        accentColor: Colors.blue,
-        visualDensity: VisualDensity.compact,
-        fontFamily: 'Segoe UI',
-      ),
+      theme: FluentThemeData.light(),
+      darkTheme: FluentThemeData.dark(),
       localizationsDelegates: const [AppLocalizations.delegate],
       supportedLocales: AppLocalizations.supportedLocales,
-      home: const HomePage(),
+      home: const Mica(child: HomePage()),
     );
   }
 }

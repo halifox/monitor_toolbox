@@ -78,6 +78,26 @@ void main() {
   final code = find.byKey(const ValueKey('advanced-vcp-code'));
   final value = find.byKey(const ValueKey('advanced-vcp-value'));
 
+  testWidgets('follows system brightness with default Fluent density', (
+    tester,
+  ) async {
+    final platform = tester.binding.platformDispatcher;
+    addTearDown(platform.clearPlatformBrightnessTestValue);
+    platform.platformBrightnessTestValue = Brightness.light;
+    await showWorkspace(tester, 840);
+    for (final brightness in Brightness.values) {
+      platform.platformBrightnessTestValue = brightness;
+      await tester.pumpAndSettle();
+      final theme = FluentTheme.of(tester.element(displayTwo));
+      expect(theme.brightness, brightness);
+      expect(
+        theme.visualDensity,
+        FluentThemeData(brightness: brightness).visualDensity,
+      );
+      expect(find.text('Brightness'), findsOneWidget);
+    }
+  });
+
   testWidgets(
     'keeps device, diagnostics tab and form data across the breakpoint',
     (tester) async {

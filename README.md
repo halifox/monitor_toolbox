@@ -69,9 +69,11 @@
 2. 找到 "DDC/CI" 或 "外部控制" 选项
 3. 将其设置为 "开启" 或 "启用"
 
-### 快速开始
+### 从源码构建
 
-```bash
+Windows 构建需要 Visual Studio 的 C++ 桌面开发工具和创建符号链接的权限。Material 3 Expressive 引入了 `dynamic_color` 插件，Flutter 会在构建目录中为它创建链接。分发便携版时请保留整个 Release 目录，包括插件 DLL 和 data 文件夹。
+
+```powershell
 # 克隆仓库
 git clone https://github.com/halifox/monitor.git monitor_toolbox
 cd monitor_toolbox
@@ -98,9 +100,9 @@ ISCC.exe ./installer.iss
 
 - **UI 框架** - Flutter 3.50.1+ / Material UI 1.14+ / Material 3 Expressive 1.2.4+
 - **状态管理** - Riverpod 3.5+ / Hooks Riverpod / Flutter Hooks
-- **原生交互** - Dart FFI 与 Windows MethodChannel（屏幕识别）
+- **原生交互** - Dart FFI 与 Windows MethodChannel（屏幕识别与当前显示模式）
 - **DDC/CI 通信** - Windows Dxva2.dll API
-- **字体** - Windows 系统字体 Segoe UI，协议数据使用 Consolas
+- **字体** - 使用 Material 3 Expressive 排版，明暗主题跟随系统
 
 ## 平台支持
 

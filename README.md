@@ -41,7 +41,7 @@
 
 - Windows 10/11
 - 支持 DDC/CI 协议的显示器
-- Flutter SDK 3.11 或更高版本
+- Flutter SDK 3.50.1 或更高版本（Dart 3.14.0 或更高版本）
 
 ### 启用 DDC/CI
 
@@ -78,8 +78,8 @@ ISCC.exe ./installer.iss
 
 ## 技术栈
 
-- **UI 框架** - Flutter 3.11+ / Fluent UI 4.15+
-- **状态管理** - Riverpod 3.3+ / Hooks Riverpod / Flutter Hooks
+- **UI 框架** - Flutter 3.50.1+ / Fluent UI 4.18+
+- **状态管理** - Riverpod 3.5+ / Hooks Riverpod / Flutter Hooks
 - **原生交互** - Dart FFI (Foreign Function Interface)
 - **DDC/CI 通信** - Windows Dxva2.dll API
 - **字体** - Google Fonts

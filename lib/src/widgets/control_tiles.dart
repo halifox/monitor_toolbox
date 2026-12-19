@@ -6,6 +6,7 @@ import 'package:monitor_toolbox/l10n/app_localizations.dart';
 import 'package:monitor_toolbox/src/providers.dart';
 import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
 import 'package:monitor_toolbox/src/api/vcp_feature.dart';
+import 'package:monitor_toolbox/src/api/capabilities_info.dart';
 
 ({bool pending, Future<void> Function(int value, {int? maximum}) submit})
 _useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
@@ -44,6 +45,27 @@ _useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
       }
     },
   );
+}
+
+class SupportedVcpCodesTile extends StatelessWidget {
+  const SupportedVcpCodesTile(this.capabilities, {super.key});
+
+  final AsyncValue<CapabilitiesInfo> capabilities;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return StaticTextListTile(
+      l10n.controlCodesSupported,
+      capabilities.whenData((value) {
+        final codes = value.vcpCodes.toList()..sort();
+        return codes.isEmpty
+            ? null
+            : codes.map((code) => '0x${hex(code)}').join(', ');
+      }),
+      (value) => value,
+    );
+  }
 }
 
 class StaticTextListTile<T extends Object> extends StatelessWidget {

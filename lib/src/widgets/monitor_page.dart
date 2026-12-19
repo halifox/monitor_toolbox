@@ -121,11 +121,7 @@ class MonitorPage extends HookConsumerWidget {
                         (value) => value.rawString,
                         style: GoogleFonts.robotoMono(fontSize: 10),
                       ),
-                      StaticTextListTile(
-                        l10n.controlCodesSupported,
-                        capabilitiesAsync,
-                        (value) => "",
-                      ),
+                      SupportedVcpCodesTile(capabilitiesAsync),
                       StaticTextListTile(
                         l10n.currentTiming,
                         capabilitiesAsync,

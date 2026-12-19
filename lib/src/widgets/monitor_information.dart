@@ -8,8 +8,14 @@ import 'package:monitor_toolbox/src/widgets/control_tiles.dart';
 import 'package:monitor_toolbox/src/widgets/soft_group.dart';
 
 class MonitorInformation extends ConsumerWidget {
-  const MonitorInformation(this.handle, this.logicalHandle, {super.key});
+  const MonitorInformation(
+    this.handle,
+    this.logicalHandle, {
+    super.key,
+    this.protocol = false,
+  });
 
+  final bool protocol;
   final int handle;
   final int logicalHandle;
 
@@ -23,76 +29,79 @@ class MonitorInformation extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        StaticTextListTile(
-          l10n.manufacturerName,
-          edid,
-          (value) => value.manufacturerName,
-        ),
-        StaticTextListTile(
-          l10n.productCode,
-          edid,
-          (value) => value.productCode,
-        ),
-        StaticTextListTile(
-          l10n.serialNumber,
-          edid,
-          (value) => value.serialNumber,
-        ),
-        StaticTextListTile(
-          l10n.edidVersion,
-          edid,
-          (value) => value.edidVersion,
-        ),
-        StaticTextListTile(
-          l10n.mccsCompliance,
-          capabilities,
-          (value) => value.mccsVersion,
-        ),
-        CurrentTimingTile(handle),
-        SoftGroup(
-          title: l10n.displayIdentification,
-          children: [
-            StaticTextListTile(
-              l10n.manufactured,
-              edid,
-              (value) => value.manufactured,
-            ),
-            StaticTextListTile(
-              l10n.inputType,
-              edid,
-              (value) => value.inputType,
-            ),
-            StaticTextListTile(
-              l10n.preferredTiming,
-              edid,
-              (value) => value.preferredTiming,
-            ),
-            StaticTextListTile(
-              l10n.extensionBlocks,
-              edid,
-              (value) => value.extensionBlocks.toString(),
-            ),
-          ],
-        ),
-        SoftGroup(
-          title: l10n.commandInterface,
-          children: [
-            StaticTextListTile(
-              'DDC/CI',
-              capabilities,
-              (_) => l10n.ddcciSupported,
-            ),
-            SupportedVcpCodesTile(capabilities),
-            _ProtocolText(
-              l10n.capabilitiesString,
-              capabilities.whenData((value) => value.rawString),
-            ),
-            _ProtocolText(
-              l10n.rawData,
-              edid.whenData((value) => value?.rawData),
-            ),
-          ],
-        ),
+        if (!protocol) ...[
+          StaticTextListTile(
+            l10n.manufacturerName,
+            edid,
+            (value) => value.manufacturerName,
+          ),
+          StaticTextListTile(
+            l10n.productCode,
+            edid,
+            (value) => value.productCode,
+          ),
+          StaticTextListTile(
+            l10n.serialNumber,
+            edid,
+            (value) => value.serialNumber,
+          ),
+          StaticTextListTile(
+            l10n.edidVersion,
+            edid,
+            (value) => value.edidVersion,
+          ),
+          StaticTextListTile(
+            l10n.mccsCompliance,
+            capabilities,
+            (value) => value.mccsVersion,
+          ),
+          CurrentTimingTile(handle),
+          SoftGroup(
+            title: l10n.displayIdentification,
+            children: [
+              StaticTextListTile(
+                l10n.manufactured,
+                edid,
+                (value) => value.manufactured,
+              ),
+              StaticTextListTile(
+                l10n.inputType,
+                edid,
+                (value) => value.inputType,
+              ),
+              StaticTextListTile(
+                l10n.preferredTiming,
+                edid,
+                (value) => value.preferredTiming,
+              ),
+              StaticTextListTile(
+                l10n.extensionBlocks,
+                edid,
+                (value) => value.extensionBlocks.toString(),
+              ),
+            ],
+          ),
+        ] else
+          SoftGroup(
+            initiallyExpanded: true,
+            title: l10n.commandInterface,
+            children: [
+              StaticTextListTile(
+                'DDC/CI',
+                capabilities,
+                (_) => l10n.ddcciSupported,
+              ),
+              SupportedVcpCodesTile(capabilities),
+              _ProtocolText(
+                l10n.capabilitiesString,
+                capabilities.whenData((value) => value.rawString),
+              ),
+              _ProtocolText(
+                l10n.rawData,
+                edid.whenData((value) => value?.rawData),
+              ),
+            ],
+          ),
       ],
     );
   }

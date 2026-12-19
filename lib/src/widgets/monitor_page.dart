@@ -1,68 +1,267 @@
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
-import 'package:monitor_toolbox/src/widgets/advanced_vcp_panel.dart';
-import 'package:monitor_toolbox/src/widgets/monitor_controls.dart';
-import 'package:monitor_toolbox/src/widgets/monitor_information.dart';
 
-class MonitorPage extends HookWidget {
+import '../providers.dart';
+import 'advanced_vcp_panel.dart';
+import 'monitor_controls.dart';
+import 'monitor_information.dart';
+import 'control_tiles.dart';
+import 'workspace.dart';
+
+class MonitorPage extends HookConsumerWidget {
   const MonitorPage(
     this.handle,
     this.logicalHandle, {
     super.key,
-    this.initialSection = 0,
-    this.onSectionChanged,
+    required this.initialSection,
+    required this.onSectionChanged,
   });
-
-  final int handle;
-  final int logicalHandle;
-  final int initialSection;
-  final ValueChanged<int>? onSectionChanged;
-
+  final int handle, logicalHandle, initialSection;
+  final ValueChanged<int> onSectionChanged;
+  static const pages = [
+    [
+      [Section.quick, Section.input],
+    ],
+    [
+      [Section.picture, Section.signal, Section.tv],
+      [
+        Section.preset,
+        Section.rgb,
+        Section.axes,
+        Section.light,
+        Section.enhance,
+      ],
+      [
+        Section.region,
+        Section.size,
+        Section.shape,
+        Section.linear,
+        Section.window,
+      ],
+    ],
+    [
+      [Section.sound, Section.effects],
+      [Section.osd, Section.links, Section.power],
+      [Section.store, Section.partial, Section.reset],
+      [Section.maintenance, Section.other],
+    ],
+    [
+      [Section.status, Section.more],
+      <Section>[],
+    ],
+    [
+      <Section>[],
+      [Section.dpvl, Section.origin, Section.packets],
+    ],
+  ];
   @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final sections = useMemoized(
-      () => TabViewController(
-        initialIndex: initialSection,
-        initialTabs: [
-          Tab(
-            text: Text(
-              l10n.monitorControlsTab,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context)!;
+    final t = context.tr;
+    final labels = [
+      t('概览', 'Overview'),
+      t('画面', 'Picture'),
+      t('设备', 'Device'),
+      l.monitorInformationTab,
+      l.monitorDiagnosticsTab,
+    ];
+    final subs = [
+      <String>[],
+      [t('图像', 'Image'), t('色彩', 'Color'), t('几何', 'Geometry')],
+      [
+        t('音频', 'Audio'),
+        t('设备设置', 'Settings'),
+        t('存储与恢复', 'Save and restore'),
+        t('维护与其他', 'Maintenance'),
+      ],
+      [t('身份与时序', 'Identity and timing'), t('协议数据', 'Protocol data')],
+      [t('高级 VCP', 'Advanced VCP'), 'DPVL'],
+    ];
+    final page = initialSection ~/ 10;
+    final sub = initialSection % 10;
+    final last = useMemoized(() => List.filled(5, 0));
+    last[page] = sub;
+    void go(int index) => onSectionChanged(index * 10 + last[index]);
+    final caps = ref.watch(monitorCapabilitiesProvider(handle));
+    final groups = pages[page][sub];
+    final controls = MonitorControls(handle, groups);
+    final show = ref.watch(showMissingProvider(handle));
+    final state = ref.watch(statusProvider(handle));
+    final content = switch (page) {
+      0 => Pair(
+        controls,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Text(
+              t('当前信号', 'Current signal'),
+              style: FluentTheme.of(context).typography.subtitle,
             ),
-            body: _scroll(MonitorControls(handle)),
+            Card(child: CurrentTimingTile(handle)),
+            Text(
+              t('设备身份', 'Identity'),
+              style: FluentTheme.of(context).typography.subtitle,
+            ),
+            Card(
+              child: Text(
+                'EDID   ${ref.watch(monitorEdidProvider(logicalHandle)).value?.manufacturerName ?? "—"}\nDDC model   ${caps.value?.model ?? "—"}\nMCCS   ${caps.value?.mccsVersion ?? "—"}',
+                style: const TextStyle(height: 1.8),
+              ),
+            ),
+            Button(
+              onPressed: () => onSectionChanged(30),
+              child: Text(t('查看设备信息 →', 'View details →')),
+            ),
+            Button(
+              onPressed: () => onSectionChanged(40),
+              child: Text(t('高级 VCP →', 'Advanced VCP →')),
+            ),
+          ],
+        ),
+      ),
+      3 => Column(
+        children: [
+          MonitorInformation(handle, logicalHandle, protocol: sub == 1),
+          if (sub == 0) controls,
+        ],
+      ),
+      4 when sub == 0 => AdvancedVcpPanel(handle, initiallyExpanded: true),
+      _ => controls,
+    };
+    return CallbackShortcuts(
+      bindings: {
+        for (var i = 0; i < 5; i++)
+          SingleActivator(
+            [
+              LogicalKeyboardKey.digit1,
+              LogicalKeyboardKey.digit2,
+              LogicalKeyboardKey.digit3,
+              LogicalKeyboardKey.digit4,
+              LogicalKeyboardKey.digit5,
+            ][i],
+            control: true,
+          ): () =>
+              go(i),
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Navigation(labels, page, go),
+          if (page != 0)
+            _Navigation(
+              subs[page],
+              sub,
+              (i) => onSectionChanged(page * 10 + i),
+              secondary: true,
+            ),
+          const Divider(),
+          Expanded(
+            child: SingleChildScrollView(
+              key: PageStorageKey((handle, initialSection)),
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  if (caps.hasError || caps.value?.vcpCodes.isEmpty == true)
+                    InfoBar(
+                      severity: InfoBarSeverity.warning,
+                      title: Text(
+                        caps.hasError
+                            ? t(
+                                '能力读取失败，仅尝试基础控制',
+                                'Capabilities failed. Limited controls only.',
+                              )
+                            : t(
+                                '未提供 VCP 列表，仅尝试基础控制',
+                                'No VCP list. Limited controls only.',
+                              ),
+                      ),
+                      content: Text(
+                        '10 / 12 / 60 / 62 / D6 / DF\n${caps.error ?? ""}',
+                      ),
+                      action: Button(
+                        onPressed: () =>
+                            ref.invalidate(monitorCapabilitiesProvider(handle)),
+                        child: Text(t('重试', 'Retry')),
+                      ),
+                    ),
+                  if (groups.isNotEmpty && page != 0)
+                    Checkbox(
+                      checked: show,
+                      onChanged: (v) =>
+                          ref.read(showMissingProvider(handle).notifier).state =
+                              v ?? false,
+                      content: Text(t('显示未提供项', 'Show unavailable items')),
+                    ),
+                  if (caps.isLoading && page != 4) const ProgressBar(),
+                  content,
+                ],
+              ),
+            ),
           ),
-          Tab(
-            text: Text(
-              l10n.monitorInformationTab,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                state.isEmpty ? 'DDC/CI   ·   ${labels[page]}' : state,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            body: _scroll(MonitorInformation(handle, logicalHandle)),
-          ),
-          Tab(
-            text: Text(
-              l10n.monitorDiagnosticsTab,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            body: _scroll(AdvancedVcpPanel(handle, initiallyExpanded: true)),
           ),
         ],
       ),
-      [handle, logicalHandle, l10n],
-    );
-    useEffect(() => sections.dispose, [sections]);
-
-    return TabView(
-      controller: sections,
-      onChanged: onSectionChanged,
-      closeButtonVisibility: CloseButtonVisibilityMode.never,
     );
   }
+}
 
-  Widget _scroll(Widget content) =>
-      SingleChildScrollView(padding: const EdgeInsets.all(12), child: content);
+class _Navigation extends StatelessWidget {
+  const _Navigation(
+    this.labels,
+    this.index,
+    this.select, {
+    this.secondary = false,
+  });
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> select;
+  final bool secondary;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      if (secondary && box.maxWidth < 540) {
+        return ComboBox<int>(
+          value: index,
+          items: [
+            for (int i = 0; i < labels.length; i++)
+              ComboBoxItem(value: i, child: Text(labels[i])),
+          ],
+          onChanged: (i) {
+            if (i != null) select(i);
+          },
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Wrap(
+          spacing: 4,
+          children: [
+            for (int i = 0; i < labels.length; i++)
+              ToggleButton(
+                checked: index == i,
+                onChanged: (_) => select(i),
+                child: Text(labels[i]),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }

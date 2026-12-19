@@ -36,7 +36,6 @@ dependencies:
 
   intl: ^0.20.3
   ffi: ^2.2.0
-  fluent_ui: ^4.18.2+1
   material_ui: ^1.14.0
   material_3_expressive: ^1.2.4
   flutter_riverpod: ^3.5.0

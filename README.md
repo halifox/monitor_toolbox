@@ -96,7 +96,7 @@ ISCC.exe ./installer.iss
 
 ## 技术栈
 
-- **UI 框架** - Flutter 3.50.1+ / Fluent UI 4.18+
+- **UI 框架** - Flutter 3.50.1+ / Material UI 1.14+ / Material 3 Expressive 1.2.4+
 - **状态管理** - Riverpod 3.5+ / Hooks Riverpod / Flutter Hooks
 - **原生交互** - Dart FFI 与 Windows MethodChannel（屏幕识别）
 - **DDC/CI 通信** - Windows Dxva2.dll API

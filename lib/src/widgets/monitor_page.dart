@@ -1,4 +1,5 @@
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -103,23 +104,29 @@ class MonitorPage extends HookConsumerWidget {
           children: [
             Text(
               t('当前信号', 'Current signal'),
-              style: FluentTheme.of(context).typography.subtitle,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            Card(child: SignalSummary(logicalHandle, handle)),
+            M3ECard(
+              variant: M3ECardVariant.filled,
+              padding: const EdgeInsets.all(16),
+              child: SignalSummary(logicalHandle, handle),
+            ),
             Text(
               t('设备身份', 'Identity'),
-              style: FluentTheme.of(context).typography.subtitle,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            Card(
+            M3ECard(
+              variant: M3ECardVariant.filled,
+              padding: const EdgeInsets.all(16),
               child: Text(
                 'EDID   ${ref.watch(monitorEdidProvider(logicalHandle)).value?.manufacturerName ?? "—"}\nDDC model   ${caps.value?.model ?? "—"}\nMCCS   ${caps.value?.mccsVersion ?? "—"}',
               ),
             ),
-            Button(
+            M3EButton.tonal(
               onPressed: () => onSectionChanged(30),
               child: Text(t('查看设备信息 →', 'View details →')),
             ),
-            Button(
+            M3EButton.tonal(
               onPressed: () => onSectionChanged(40),
               child: Text(t('高级 VCP →', 'Advanced VCP →')),
             ),
@@ -184,8 +191,8 @@ class MonitorPage extends HookConsumerWidget {
                   spacing: 12,
                   children: [
                     if (caps.hasError || caps.value?.vcpCodes.isEmpty == true)
-                      InfoBar(
-                        severity: InfoBarSeverity.warning,
+                      ListTile(
+                        leading: const Icon(Icons.warning_amber_rounded),
                         title: Text(
                           caps.hasError
                               ? t(
@@ -197,10 +204,10 @@ class MonitorPage extends HookConsumerWidget {
                                   'No VCP list. Limited controls only.',
                                 ),
                         ),
-                        content: Text(
+                        subtitle: Text(
                           '10 / 12 / 60 / 62 / D6 / DF\n${caps.error ?? ""}',
                         ),
-                        action: Button(
+                        trailing: M3EButton.tonal(
                           onPressed: () => ref.invalidate(
                             monitorCapabilitiesProvider(handle),
                           ),
@@ -208,16 +215,17 @@ class MonitorPage extends HookConsumerWidget {
                         ),
                       ),
                     if (groups.isNotEmpty && page != 0)
-                      Checkbox(
-                        checked: show,
-                        onChanged: (v) =>
+                      FilterChip(
+                        selected: show,
+                        onSelected: (v) =>
                             ref
                                     .read(showMissingProvider(handle).notifier)
                                     .state =
-                                v ?? false,
-                        content: Text(t('显示未提供项', 'Show unavailable')),
+                                v,
+                        label: Text(t('显示未提供项', 'Show unavailable')),
                       ),
-                    if (caps.isLoading && page != 4) const ProgressBar(),
+                    if (caps.isLoading && page != 4)
+                      const LinearProgressIndicator(),
                     content,
                     if (page == 2 && sub == 2) _WindowsSave(handle),
                   ],
@@ -280,11 +288,13 @@ class _Navigation extends HookWidget {
         if (secondary && box.maxWidth < 540) {
           return Align(
             alignment: Alignment.centerLeft,
-            child: ComboBox<int>(
+            child: DropdownButton<int>(
+              isExpanded: true,
+              borderRadius: BorderRadius.circular(16),
               value: index,
               items: [
                 for (int i = 0; i < labels.length; i++)
-                  ComboBoxItem(value: i, child: Text(labels[i])),
+                  DropdownMenuItem(value: i, child: Text(labels[i])),
               ],
               onChanged: (i) {
                 if (i != null) select(i);
@@ -292,38 +302,38 @@ class _Navigation extends HookWidget {
             ),
           );
         }
+        const icons = [
+          Icons.dashboard_outlined,
+          Icons.tune,
+          Icons.settings_outlined,
+          Icons.info_outline,
+          Icons.monitor_heart_outlined,
+        ];
         final items = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: Wrap(
-            spacing: secondary ? 16 : 8,
-            runSpacing: 8,
+            spacing: 6,
+            runSpacing: 4,
             children: [
               for (int i = 0; i < labels.length; i++)
                 if (secondary)
-                  RadioButton<int>(
+                  ChoiceChip(
                     focusNode: nodes[i],
-                    value: i,
-                    content: Text(labels[i]),
+                    label: Text(labels[i]),
+                    selected: index == i,
+                    onSelected: (_) => select(i),
                   )
                 else
-                  ToggleButton(
+                  M3EButton.tonal(
                     focusNode: nodes[i],
-                    checked: index == i,
-                    onChanged: (_) => select(i),
-                    child: Text(labels[i]),
+                    isSelected: index == i,
+                    icon: box.maxWidth < 720 ? null : Icon(icons[i]),
+                    label: Text(labels[i]),
+                    onPressed: () => select(i),
                   ),
             ],
           ),
         );
-        if (secondary) {
-          return RadioGroup<int>(
-            groupValue: index,
-            onChanged: (value) {
-              if (value != null) select(value);
-            },
-            child: items,
-          );
-        }
         return CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.arrowLeft): () => move(-1),
@@ -344,40 +354,42 @@ class _WindowsSave extends ConsumerWidget {
     final t = context.tr;
     final key = busyProvider((handle, -1));
     final pending = ref.watch(key);
-    return Expander(
-      header: Text(t('其他保存方式', 'Other save methods')),
-      content: Wrap(
-        spacing: 12,
-        children: [
-          const Text('Windows · SaveCurrentSettings'),
-          Button(
-            onPressed: pending
-                ? null
-                : () async {
-                    final lock = ref.read(key.notifier);
-                    final status = ref.read(statusProvider(handle).notifier);
-                    final ok = t(
-                      'Windows 保存命令已发送',
-                      'Windows save command sent',
-                    );
-                    final failed = t('保存失败', 'Save failed');
-                    lock.state = true;
-                    try {
-                      ref.invalidate(saveMonitorSettingsProvider(handle));
-                      await ref.read(
-                        saveMonitorSettingsProvider(handle).future,
+    return ExpansionTile(
+      title: Text(t('其他保存方式', 'Other save methods')),
+      children: [
+        Wrap(
+          spacing: 12,
+          children: [
+            const Text('Windows · SaveCurrentSettings'),
+            M3EButton.tonal(
+              onPressed: pending
+                  ? null
+                  : () async {
+                      final lock = ref.read(key.notifier);
+                      final status = ref.read(statusProvider(handle).notifier);
+                      final ok = t(
+                        'Windows 保存命令已发送',
+                        'Windows save command sent',
                       );
-                      if (status.mounted) status.state = ok;
-                    } catch (e) {
-                      if (status.mounted) status.state = '$failed · $e';
-                    } finally {
-                      if (lock.mounted) lock.state = false;
-                    }
-                  },
-            child: Text(pending ? '…' : t('保存到显示器', 'Save to display')),
-          ),
-        ],
-      ),
+                      final failed = t('保存失败', 'Save failed');
+                      lock.state = true;
+                      try {
+                        ref.invalidate(saveMonitorSettingsProvider(handle));
+                        await ref.read(
+                          saveMonitorSettingsProvider(handle).future,
+                        );
+                        if (status.mounted) status.state = ok;
+                      } catch (e) {
+                        if (status.mounted) status.state = '$failed · $e';
+                      } finally {
+                        if (lock.mounted) lock.state = false;
+                      }
+                    },
+              child: Text(pending ? '…' : t('保存到显示器', 'Save to display')),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

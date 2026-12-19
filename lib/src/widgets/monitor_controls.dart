@@ -1,5 +1,6 @@
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
 import 'package:monitor_toolbox/src/providers.dart';
@@ -894,10 +895,12 @@ class MonitorControls extends ConsumerWidget {
         );
       } else {
         children.add(
-          Text(title, style: FluentTheme.of(context).typography.subtitle),
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
         );
         children.add(
-          Card(
+          M3ECard(
+            variant: M3ECardVariant.filled,
+            padding: const EdgeInsets.all(16),
             key: ValueKey(group),
             child: Column(children: rows),
           ),
@@ -936,7 +939,7 @@ class _FeatureRow extends ConsumerWidget {
             padding: const EdgeInsets.only(left: 14, top: 6),
             child: Text(
               'VCP 0x${hex(code)}',
-              style: FluentTheme.of(context).typography.caption,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
         child,
@@ -965,14 +968,16 @@ class _FactoryRestore extends HookConsumerWidget {
         .map((c) => ref.watch(busyProvider((handle, c))))
         .toList()
         .contains(true);
-    return Card(
+    return M3ECard(
+      variant: M3ECardVariant.filled,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
           Text(
             l.restoreFactoryDefaults,
-            style: FluentTheme.of(context).typography.subtitle,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
           Text(
             context.tr(
@@ -983,11 +988,13 @@ class _FactoryRestore extends HookConsumerWidget {
           Wrap(
             spacing: 8,
             children: [
-              ComboBox<int>(
+              DropdownButton<int>(
+                isExpanded: true,
+                borderRadius: BorderRadius.circular(16),
                 value: code,
                 items: [
                   for (final e in paths.entries)
-                    ComboBoxItem(
+                    DropdownMenuItem(
                       value: e.key,
                       child: Text('0x${hex(e.key)} / 0x${hex(e.value)}'),
                     ),

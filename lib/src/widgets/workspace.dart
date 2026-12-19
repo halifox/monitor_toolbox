@@ -1,4 +1,5 @@
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 import '../api/vcp_feature.dart';
@@ -90,17 +91,19 @@ Future<bool> confirmRequest(
   final target = Target.of(context, handle);
   final accepted = await showDialog<bool>(
     context: context,
-    builder: (ctx) => ContentDialog(
+    builder: (ctx) => AlertDialog(
+      scrollable: true,
+      icon: const Icon(Icons.warning_amber_rounded),
       title: Text(action),
       content: Text(
         '$target\nVCP 0x${code.toRadixString(16).padLeft(2, "0").toUpperCase()} → $value (0x${value.toRadixString(16).toUpperCase()})\n\n$warning',
       ),
       actions: [
-        Button(
+        M3EButton.outlined(
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(t('确认执行', 'Confirm')),
         ),
-        Button(
+        M3EButton.tonal(
           autofocus: true,
           onPressed: () => Navigator.pop(ctx, false),
           child: Text(t('取消', 'Cancel')),
@@ -111,4 +114,19 @@ Future<bool> confirmRequest(
   return accepted == true &&
       context.mounted &&
       target == Target.of(context, handle);
+}
+
+class FieldLabel extends StatelessWidget {
+  const FieldLabel({super.key, required this.label, required this.child});
+  final String label;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 6,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.labelLarge),
+      child,
+    ],
+  );
 }

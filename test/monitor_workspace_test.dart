@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/main.dart';
@@ -78,9 +79,7 @@ void main() {
   final code = find.byKey(const ValueKey('advanced-vcp-code'));
   final value = find.byKey(const ValueKey('advanced-vcp-value'));
 
-  testWidgets('follows system brightness with default Fluent density', (
-    tester,
-  ) async {
+  testWidgets('follows system brightness with Material 3', (tester) async {
     final platform = tester.binding.platformDispatcher;
     addTearDown(platform.clearPlatformBrightnessTestValue);
     platform.platformBrightnessTestValue = Brightness.light;
@@ -88,12 +87,10 @@ void main() {
     for (final brightness in Brightness.values) {
       platform.platformBrightnessTestValue = brightness;
       await tester.pumpAndSettle();
-      final theme = FluentTheme.of(tester.element(displayTwo));
+      final theme = Theme.of(tester.element(displayTwo));
       expect(theme.brightness, brightness);
-      expect(
-        theme.visualDensity,
-        FluentThemeData(brightness: brightness).visualDensity,
-      );
+      expect(theme.useMaterial3, isTrue);
+      expect(find.byType(M3ESlider), findsWidgets);
       expect(find.text('Brightness'), findsOneWidget);
     }
   });
@@ -114,15 +111,15 @@ void main() {
       expect(back, findsOneWidget);
       expect(displayTwo, findsNothing);
       expect(find.text('Display 2'), findsOneWidget);
-      expect(tester.widget<TextBox>(code).controller!.text, '0xE1');
-      expect(tester.widget<TextBox>(value).controller!.text, '0x32');
+      expect(tester.widget<TextField>(code).controller!.text, '0xE1');
+      expect(tester.widget<TextField>(value).controller!.text, '0x32');
 
       await tester.binding.setSurfaceSize(const Size(920, 720));
       await tester.pumpAndSettle();
       expect(displayTwo, findsOneWidget);
       expect(tester.widget<ListTile>(displayTwo).selected, isTrue);
-      expect(tester.widget<TextBox>(code).controller!.text, '0xE1');
-      expect(tester.widget<TextBox>(value).controller!.text, '0x32');
+      expect(tester.widget<TextField>(code).controller!.text, '0xE1');
+      expect(tester.widget<TextField>(value).controller!.text, '0x32');
       expect(tester.takeException(), isNull);
     },
   );
@@ -185,12 +182,12 @@ void main() {
     await tester.enterText(code, 'FF');
     await tester.enterText(value, '881');
     await tap(displayTwo);
-    expect(tester.widget<TextBox>(value).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(value).controller!.text, isEmpty);
     await tap(find.byKey(const ValueKey('monitor-list-item-1-10')));
-    expect(tester.widget<TextBox>(value).controller!.text, '881');
+    expect(tester.widget<TextField>(value).controller!.text, '881');
     await tap(find.text('Rescan displays'));
     await tap(find.text('Diagnostics'));
-    expect(tester.widget<TextBox>(value).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(value).controller!.text, isEmpty);
   });
 
   testWidgets('navigates every task with a full scalar feature set', (
@@ -236,8 +233,8 @@ void main() {
     await tester.ensureVisible(inspect);
     await tester.tap(inspect);
     await tester.pumpAndSettle();
-    expect(tester.widget<TextBox>(code).controller!.text, '0x10');
-    expect(tester.widget<TextBox>(value).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(code).controller!.text, '0x10');
+    expect(tester.widget<TextField>(value).controller!.text, isEmpty);
   });
 
   testWidgets('uses keyboard shortcuts and the device menu to reach tasks', (
@@ -369,7 +366,7 @@ void main() {
       expect(identities.single.method, 'identify');
       expect(identities.single.arguments, [2, '#2  Display 2']);
       reads.clear();
-      await tester.tap(find.byType(ComboBox<int>).first);
+      await tester.tap(find.byType(DropdownButton<int>).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('HDMI-2').last);
       await tester.pumpAndSettle();

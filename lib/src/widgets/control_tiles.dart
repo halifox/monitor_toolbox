@@ -1,6 +1,8 @@
+import 'package:material_3_expressive/material_3_expressive.dart';
+
 import 'dart:async';
 
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
@@ -98,7 +100,7 @@ Widget? readProblem(
           Text(context.tr('读取失败', 'Read failed')),
           Tooltip(
             message: data.error.toString(),
-            child: Button(
+            child: M3EButton.tonal(
               onPressed: () {
                 ref.invalidate(feedbackProvider((handle, code)));
                 ref.invalidate(
@@ -113,7 +115,7 @@ Widget? readProblem(
     );
   }
   if (data.isLoading || !data.hasValue) {
-    return _ControlRow(title: title, control: const ProgressBar());
+    return _ControlRow(title: title, control: const LinearProgressIndicator());
   }
   return null;
 }
@@ -157,7 +159,7 @@ class SignalSummary extends ConsumerWidget {
           Text(context.tr('Windows 当前显示模式', 'Windows current mode')),
           Text(
             '${mode.width} × ${mode.height} · ${mode.hz > 1 ? mode.hz : "—"} Hz',
-            style: FluentTheme.of(context).typography.subtitle,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
         ],
         if (details || mode == null) ...[
@@ -207,27 +209,29 @@ class _ControlRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final stacked = constraints.maxWidth < 480;
-        return ListTile(
-          title: Text(title),
-          contentAlignment: stacked
-              ? CrossAxisAlignment.start
-              : CrossAxisAlignment.center,
-          subtitle: stacked
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: control,
-                  ),
+        final label = Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall,
+        );
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+          child: stacked
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: [label, control],
                 )
-              : null,
-          trailing: stacked
-              ? null
-              : ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: constraints.maxWidth * 0.58,
-                  ),
-                  child: control,
+              : Row(
+                  children: [
+                    Expanded(flex: 2, child: label),
+                    Expanded(
+                      flex: 3,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: control,
+                      ),
+                    ),
+                  ],
                 ),
         );
       },
@@ -258,7 +262,8 @@ class StaticTextListTile<T extends Object> extends StatelessWidget {
                 child: Text(transform(data)),
               ),
         error: (error, _) => Text(l10n.unavailable),
-        loading: () => const SizedBox(width: 140, child: ProgressBar()),
+        loading: () =>
+            const SizedBox(width: 140, child: LinearProgressIndicator()),
       ),
     );
   }
@@ -294,7 +299,7 @@ class SiderListTile extends HookConsumerWidget {
       descendantsAreFocusable: false,
       canRequestFocus: enabled,
     );
-    final focused = useState(false);
+
     useEffect(() {
       editor.text = write.pending && draft.value != null
           ? draft.value!.round().toString()
@@ -327,7 +332,7 @@ class SiderListTile extends HookConsumerWidget {
             child: Focus(
               key: ValueKey('slider-$handle-$code'),
               focusNode: sliderFocus,
-              onFocusChange: (v) => focused.value = v,
+
               canRequestFocus: enabled,
               descendantsAreFocusable: false,
               onKeyEvent: (_, e) {
@@ -363,13 +368,14 @@ class SiderListTile extends HookConsumerWidget {
                 );
                 return KeyEventResult.handled;
               },
-              child: FocusBorder(
-                focused: focused.value,
-                child: Slider(
-                  onChangeStart: (_) {
-                    timer.value?.cancel();
-                    sliderFocus.requestFocus();
-                  },
+              child: Listener(
+                onPointerDown: (_) {
+                  timer.value?.cancel();
+                  sliderFocus.requestFocus();
+                },
+                child: M3ESlider(
+                  enabled: enabled,
+                  semanticLabel: title,
                   label: value.toStringAsFixed(0),
                   min: 0,
                   max: maximum.toDouble(),
@@ -381,7 +387,7 @@ class SiderListTile extends HookConsumerWidget {
             ),
           ),
           SizedBox(
-            width: 68,
+            width: 72,
             child: CallbackShortcuts(
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.escape): () {
@@ -390,8 +396,13 @@ class SiderListTile extends HookConsumerWidget {
                   timer.value?.cancel();
                 },
               },
-              child: TextBox(
+              child: TextField(
                 controller: editor,
+                textAlign: TextAlign.center,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
                 enabled: enabled,
                 onSubmitted: (s) {
                   final n = int.tryParse(s);
@@ -469,8 +480,10 @@ class ComboBoxListTile extends HookConsumerWidget {
             Text(
               '${context.tr("上次读取", "Last read")} · ${options[current] ?? current ?? "—"}',
             ),
-          ComboBox<int>(
-            placeholder: Text(l10n.unavailable),
+          DropdownButton<int>(
+            isExpanded: true,
+            borderRadius: BorderRadius.circular(16),
+            hint: Text(l10n.unavailable),
             value: staged.value ?? current,
             onChanged: canWrite
                 ? (value) async {
@@ -486,15 +499,19 @@ class ComboBoxListTile extends HookConsumerWidget {
                   allowed == null ||
                   allowed.isEmpty ||
                   allowed.contains(entry.key);
-              return ComboBoxItem<int>(
+              return DropdownMenuItem<int>(
                 value: entry.key,
                 enabled: canWrite && isEnabled,
-                child: Text(entry.value),
+                child: Text(
+                  entry.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               );
             }).toList(),
           ),
           if (risky)
-            Button(
+            M3EButton.tonal(
               onPressed: canWrite && staged.value != null
                   ? () async {
                       final target = staged.value!;
@@ -558,18 +575,14 @@ class NumericListTile extends HookConsumerWidget {
         spacing: 8,
         runSpacing: 4,
         children: <Widget>[
-          SizedBox(width: 130, child: TextBox(controller: controller)),
-          FilledButton(
+          SizedBox(width: 130, child: TextField(controller: controller)),
+          M3EButton.filled(
             onPressed: canWrite
                 ? () async {
                     final value = int.tryParse(controller.text.trim());
                     if (value == null) {
-                      displayInfoBar(
-                        context,
-                        builder: (_, close) => InfoBar(
-                          title: Text(l10n.vcpWriteFailed),
-                          severity: InfoBarSeverity.error,
-                        ),
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(l10n.vcpWriteFailed)),
                       );
                       return;
                     }
@@ -641,7 +654,7 @@ class ActionListTile extends HookConsumerWidget {
                   '—',
             ),
           ...options.entries.map((item) {
-            return Button(
+            return M3EButton.tonal(
               onPressed:
                   canWrite &&
                       !write.pending &&
@@ -689,7 +702,8 @@ class TextListTile extends HookConsumerWidget {
       control: readResult.when(
         data: (data) => Text(transform(data)),
         error: (error, _) => Text(l10n.unavailable),
-        loading: () => const SizedBox(width: 140, child: ProgressBar()),
+        loading: () =>
+            const SizedBox(width: 140, child: LinearProgressIndicator()),
       ),
     );
   }

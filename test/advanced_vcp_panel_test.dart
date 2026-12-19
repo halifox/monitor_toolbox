@@ -1,6 +1,8 @@
+import 'package:material_3_expressive/material_3_expressive.dart';
+
 import 'dart:async';
 
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
@@ -24,9 +26,10 @@ void main() {
         overrides: [
           diagnosticVcpProvider.overrideWithValue((read: read, write: write)),
         ],
-        child: const FluentApp(
+        child: M3EMaterialApp(
+          data: M3EThemeData.light(),
           localizationsDelegates: [AppLocalizations.delegate],
-          home: ScaffoldPage(content: AdvancedVcpPanel(42)),
+          home: Scaffold(body: AdvancedVcpPanel(42)),
         ),
       ),
     );
@@ -56,9 +59,11 @@ void main() {
       await tester.tap(find.text('Read'));
       await tester.pump();
       expect(requests, [(42, 0xE1, null)]);
-      expect(find.byType(ProgressBar), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
       expect(
-        tester.widget<Button>(find.widgetWithText(Button, 'Write')).onPressed,
+        tester
+            .widget<M3EButton>(find.widgetWithText(M3EButton, 'Write'))
+            .onPressed,
         isNull,
       );
 
@@ -104,7 +109,9 @@ void main() {
     await tester.enterText(codeField, '0x100');
     await tester.pumpAndSettle();
     expect(
-      tester.widget<Button>(find.widgetWithText(Button, 'Read')).onPressed,
+      tester
+          .widget<M3EButton>(find.widgetWithText(M3EButton, 'Read'))
+          .onPressed,
       isNull,
     );
     await tester.pumpAndSettle();
@@ -118,7 +125,9 @@ void main() {
     await tester.enterText(valueField, '-1');
     await tester.pumpAndSettle();
     expect(
-      tester.widget<Button>(find.widgetWithText(Button, 'Write')).onPressed,
+      tester
+          .widget<M3EButton>(find.widgetWithText(M3EButton, 'Write'))
+          .onPressed,
       isNull,
     );
     await tester.pumpAndSettle();

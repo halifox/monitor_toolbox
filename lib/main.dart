@@ -1,8 +1,9 @@
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:flutter/services.dart';
 
 import 'src/widgets/workspace.dart';
 
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/src/providers.dart';
@@ -19,14 +20,17 @@ class MonitorToolboxApp extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return FluentApp(
+    return M3EMaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'monitor_toolbox',
-      theme: FluentThemeData.light(),
-      darkTheme: FluentThemeData.dark(),
-      localizationsDelegates: const [AppLocalizations.delegate],
+      data: M3EThemeData.light(),
+      autoTheming: true,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       supportedLocales: AppLocalizations.supportedLocales,
-      home: const Mica(child: HomePage()),
+      home: const Scaffold(body: HomePage()),
     );
   }
 }
@@ -72,12 +76,13 @@ class HomePage extends HookConsumerWidget {
       ref.invalidate(logicalMonitorsProvider);
     }
 
-    final scanButton = Button(
+    final scanButton = M3EButton.tonal(
+      icon: const Icon(Icons.sync),
       onPressed: scan,
-      child: Text(t('重新扫描显示器', 'Rescan displays')),
+      label: Text(t('重新扫描显示器', 'Rescan displays')),
     );
-    Widget empty(String title) => ScaffoldPage(
-      content: Center(
+    Widget empty(String title) => Scaffold(
+      body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -178,7 +183,7 @@ class HomePage extends HookConsumerWidget {
             final showDetail =
                 wide || (narrowDetail.value && selectedEntry != null);
             final listWidth = wide ? 248.0 : constraints.maxWidth;
-            final typography = FluentTheme.of(context).typography;
+            final typography = Theme.of(context).textTheme;
 
             final device = selected.id.physical;
             void refresh() {
@@ -255,7 +260,7 @@ class HomePage extends HookConsumerWidget {
                             children: [
                               Text(
                                 l10n.monitorListTitle,
-                                style: typography.subtitle,
+                                style: typography.titleLarge,
                               ),
                               const SizedBox(height: 8),
                               Expanded(
@@ -265,12 +270,16 @@ class HomePage extends HookConsumerWidget {
                                     key: const ValueKey('monitor-list'),
                                     children: [
                                       for (final entry in entries)
-                                        ListTile.selectable(
+                                        ListTile(
+                                          shape: const StadiumBorder(),
+                                          selectedTileColor: Theme.of(context)
+                                              .colorScheme
+                                              .secondaryContainer,
                                           key: ValueKey(
                                             'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
                                           ),
                                           leading: const Icon(
-                                            FluentIcons.screen,
+                                            Icons.desktop_windows_outlined,
                                           ),
                                           title: Text(
                                             entry.name,
@@ -285,7 +294,7 @@ class HomePage extends HookConsumerWidget {
                                           selected:
                                               selected.id == entry.id &&
                                               showDetail,
-                                          onPressed: () {
+                                          onTap: () {
                                             selectedId.value = entry.id;
                                             narrowDetail.value = true;
                                           },
@@ -358,7 +367,7 @@ class HomePage extends HookConsumerWidget {
                         left: listWidth,
                         top: 0,
                         bottom: 0,
-                        child: const Divider(direction: Axis.vertical),
+                        child: const VerticalDivider(width: 1),
                       ),
                   ],
                 ),
@@ -423,10 +432,10 @@ class _DeviceHeader extends ConsumerWidget {
             children: [
               if (back != null)
                 Tooltip(
-                  message: FluentLocalizations.of(context).backButtonTooltip,
+                  message: MaterialLocalizations.of(context).backButtonTooltip,
                   child: IconButton(
                     key: const ValueKey('monitor-back'),
-                    icon: const Icon(FluentIcons.back),
+                    icon: const Icon(Icons.arrow_back),
                     onPressed: back,
                   ),
                 ),
@@ -440,13 +449,13 @@ class _DeviceHeader extends ConsumerWidget {
                         entry.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: FluentTheme.of(context).typography.title,
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
                       Text(
                         subtitle,
                         maxLines: compact ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
-                        style: FluentTheme.of(context).typography.caption,
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
                   ),
@@ -454,28 +463,30 @@ class _DeviceHeader extends ConsumerWidget {
               ),
               if (handle != null) ...[
                 if (!compact)
-                  Button(onPressed: identify, child: Text(t('识别', 'Identify'))),
+                  M3EButton.tonal(
+                    onPressed: identify,
+                    child: Text(t('识别', 'Identify')),
+                  ),
                 Tooltip(
                   message: t('刷新 · F5', 'Refresh · F5'),
                   child: IconButton(
-                    icon: const Icon(FluentIcons.refresh),
+                    icon: const Icon(Icons.refresh),
                     onPressed: refresh,
                   ),
                 ),
                 Tooltip(
                   message: t('设备操作', 'Display actions'),
-                  child: DropDownButton(
+                  child: PopupMenuButton<int>(
                     key: const ValueKey('display-actions'),
-                    trailing: const Icon(FluentIcons.more),
-                    items: [
+                    icon: const Icon(Icons.more_horiz),
+                    itemBuilder: (_) => [
                       if (compact)
-                        MenuFlyoutItem(
-                          text: Text(t('识别显示器', 'Identify display')),
-                          onPressed: identify,
+                        PopupMenuItem<int>(
+                          onTap: identify,
+                          child: Text(t('识别显示器', 'Identify display')),
                         ),
-                      MenuFlyoutItem(
-                        text: Text(t('复制设备标识', 'Copy display ID')),
-                        onPressed: () async {
+                      PopupMenuItem<int>(
+                        onTap: () async {
                           final state = ref.read(
                             statusProvider(handle).notifier,
                           );
@@ -483,18 +494,19 @@ class _DeviceHeader extends ConsumerWidget {
                           await Clipboard.setData(ClipboardData(text: target));
                           if (state.mounted) state.state = ok;
                         },
+                        child: Text(t('复制设备标识', 'Copy display ID')),
                       ),
-                      MenuFlyoutItem(
-                        text: Text(t('设备与电源设置', 'Device and power settings')),
-                        onPressed: () => go(21),
+                      PopupMenuItem<int>(
+                        onTap: () => go(21),
+                        child: Text(t('设备与电源设置', 'Device and power settings')),
                       ),
-                      MenuFlyoutItem(
-                        text: Text(t('存储与恢复', 'Save and restore')),
-                        onPressed: () => go(22),
+                      PopupMenuItem<int>(
+                        onTap: () => go(22),
+                        child: Text(t('存储与恢复', 'Save and restore')),
                       ),
-                      MenuFlyoutItem(
-                        text: Text(t('协议数据', 'Protocol data')),
-                        onPressed: () => go(31),
+                      PopupMenuItem<int>(
+                        onTap: () => go(31),
+                        child: Text(t('协议数据', 'Protocol data')),
                       ),
                     ],
                   ),

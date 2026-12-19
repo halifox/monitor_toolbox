@@ -1,5 +1,4 @@
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
@@ -100,7 +99,7 @@ class _ControlRow extends StatelessWidget {
       builder: (context, constraints) {
         final stacked = constraints.maxWidth < 480;
         return ListTile(
-          leading: const Icon(Icons.tune),
+          leading: const Icon(FluentIcons.settings),
           title: Text(title),
           contentAlignment: stacked
               ? CrossAxisAlignment.start

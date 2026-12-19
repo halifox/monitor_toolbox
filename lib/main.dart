@@ -1,5 +1,4 @@
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/src/providers.dart';
@@ -149,7 +148,7 @@ class HomePage extends HookConsumerWidget {
                                     key: ValueKey(
                                       'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
                                     ),
-                                    leading: const Icon(Icons.monitor),
+                                    leading: const Icon(FluentIcons.screen),
                                     title: Text(
                                       entry.name,
                                       maxLines: 1,

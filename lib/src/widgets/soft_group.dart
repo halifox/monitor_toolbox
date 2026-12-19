@@ -1,6 +1,5 @@
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 
 class SoftGroup extends HookWidget {
   const SoftGroup({
@@ -18,7 +17,7 @@ class SoftGroup extends HookWidget {
   Widget build(BuildContext context) {
     final hasOpened = useState(initiallyExpanded);
     return Expander(
-      leading: const Icon(Icons.widgets),
+      leading: const Icon(FluentIcons.view_all),
       header: Text(title),
       initiallyExpanded: initiallyExpanded,
       contentPadding: EdgeInsets.zero,

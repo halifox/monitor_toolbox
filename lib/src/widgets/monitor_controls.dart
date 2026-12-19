@@ -899,7 +899,6 @@ class MonitorControls extends ConsumerWidget {
         children.add(
           Card(
             key: ValueKey(group),
-            padding: EdgeInsets.zero,
             child: Column(children: rows),
           ),
         );

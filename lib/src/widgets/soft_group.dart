@@ -20,7 +20,6 @@ class SoftGroup extends HookWidget {
       leading: const Icon(FluentIcons.view_all),
       header: Text(title),
       initiallyExpanded: initiallyExpanded,
-      contentPadding: EdgeInsets.zero,
       onStateChanged: (expanded) {
         if (expanded) hasOpened.value = true;
       },

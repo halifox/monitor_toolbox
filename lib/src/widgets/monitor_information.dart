@@ -63,7 +63,6 @@ class MonitorInformation extends HookConsumerWidget {
           children: [
             Text(
               'DDC/CI    Model  ${cap?.model ?? "—"}    Type  ${cap?.type ?? "—"}    MCCS  ${cap?.mccsVersion ?? "—"}\nCommands   ${list(cap?.commands)}',
-              style: const TextStyle(fontFamily: 'Consolas'),
             ),
             Wrap(
               spacing: 8,
@@ -214,7 +213,6 @@ class MonitorInformation extends HookConsumerWidget {
           Card(
             child: Text(
               'Win32    $win32\nDDC model    ${cap?.model ?? "—"}\nEDID    ${info?.displayName ?? info?.manufacturerName ?? "—"}',
-              style: const TextStyle(height: 1.7),
             ),
           ),
           StaticTextListTile(
@@ -300,7 +298,7 @@ class _ProtocolText extends HookWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 8,
               children: [
-                Text(value, style: const TextStyle(fontFamily: 'Consolas')),
+                Text(value),
                 Button(
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: value));

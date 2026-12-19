@@ -227,8 +227,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                 SoftGroup(
                   title: t("会话记录", "History"),
                   children: [
-                    for (final row in history)
-                      Text(row, style: const TextStyle(fontFamily: 'Consolas')),
+                    for (final row in history) Text(row),
                     Button(
                       onPressed: () => ref.invalidate(historyProvider(handle)),
                       child: Text(t('清空记录', 'Clear history')),

@@ -241,12 +241,10 @@ class StaticTextListTile<T extends Object> extends StatelessWidget {
     this.asyncData,
     this.transform, {
     super.key,
-    this.style,
   });
   final String title;
   final AsyncValue<T?> asyncData;
   final String Function(T value) transform;
-  final TextStyle? style;
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -257,7 +255,7 @@ class StaticTextListTile<T extends Object> extends StatelessWidget {
             ? Text(l10n.noDataAvailable)
             : ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: 400),
-                child: Text(transform(data), style: style),
+                child: Text(transform(data)),
               ),
         error: (error, _) => Text(l10n.unavailable),
         loading: () => const SizedBox(width: 140, child: ProgressBar()),
@@ -472,13 +470,7 @@ class ComboBoxListTile extends HookConsumerWidget {
               '${context.tr("上次读取", "Last read")} · ${options[current] ?? current ?? "—"}',
             ),
           ComboBox<int>(
-            placeholder: Text(
-              l10n.unavailable,
-              style: TextStyle(
-                color: FluentTheme.of(context).inactiveColor
-                    .withValues(alpha: 0.38),
-              ),
-            ),
+            placeholder: Text(l10n.unavailable),
             value: staged.value ?? current,
             onChanged: canWrite
                 ? (value) async {

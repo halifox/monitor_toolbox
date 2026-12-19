@@ -113,7 +113,6 @@ class MonitorPage extends HookConsumerWidget {
             Card(
               child: Text(
                 'EDID   ${ref.watch(monitorEdidProvider(logicalHandle)).value?.manufacturerName ?? "—"}\nDDC model   ${caps.value?.model ?? "—"}\nMCCS   ${caps.value?.mccsVersion ?? "—"}',
-                style: const TextStyle(height: 1.8),
               ),
             ),
             Button(

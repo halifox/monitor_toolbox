@@ -322,4 +322,48 @@ void main() {
       expect(reads.last, 0x12);
     },
   );
+
+  testWidgets(
+    'identifies the logical display and switches only the selected physical input',
+    (tester) async {
+      const channel = MethodChannel('monitor_toolbox/identity');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final identities = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        identities.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final writes = <(int, int, int)>[];
+      final reads = <int>[];
+      await showWorkspace(
+        tester,
+        1280,
+        onRead: reads.add,
+        onWrite: (h, c, v) => writes.add((h, c, v)),
+      );
+      await tester.tap(displayTwo);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Identify'));
+      await tester.pumpAndSettle();
+      expect(identities.single.method, 'identify');
+      expect(identities.single.arguments, [2, '#2  Display 2']);
+      reads.clear();
+      await tester.tap(find.byType(ComboBox<int>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('HDMI-2').last);
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+      await tester.tap(find.text('Apply…'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Display 2 · #2'), findsOneWidget);
+      expect(writes, isEmpty);
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+      expect(writes, [(20, 0x60, 0x12)]);
+      expect(reads, isEmpty);
+      expect(find.text('Last read · HDMI-1'), findsOneWidget);
+      expect(find.textContaining('Sent, unverified'), findsWidgets);
+    },
+  );
 }

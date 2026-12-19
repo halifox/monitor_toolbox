@@ -426,7 +426,7 @@ class ComboBoxListTile extends HookConsumerWidget {
         children: [
           if (risky)
             Text(
-              '${context.tr("当前", "Current")} · ${options[current] ?? current ?? "—"}',
+              '${context.tr("上次读取", "Last read")} · ${options[current] ?? current ?? "—"}',
             ),
           ComboBox<int>(
             placeholder: Text(

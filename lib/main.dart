@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 import 'src/widgets/workspace.dart';
 
 import 'package:fluent_ui/fluent_ui.dart';
@@ -45,7 +47,60 @@ class HomePage extends HookConsumerWidget {
     final selectedId = useState<_MonitorId?>(null);
     final narrowDetail = useState(false);
     final selectedSection = useState(0);
-    final logicalMonitors = ref.watch(logicalMonitorsProvider);
+    final generation = useState(0);
+    final t = context.tr;
+    final listFocus = useFocusNode();
+    final pageFocus = useFocusNode();
+    final bodyFocus = useFocusNode();
+    void scan() {
+      selectedId.value = null;
+      narrowDetail.value = false;
+      selectedSection.value = 0;
+      generation.value++;
+      ref.invalidate(featureValueProvider);
+      ref.invalidate(monitorCapabilitiesProvider);
+      ref.invalidate(monitorTimingProvider);
+      ref.invalidate(monitorEdidProvider);
+      ref.invalidate(logicalMonitorNameProvider);
+      ref.invalidate(draftProvider);
+      ref.invalidate(busyProvider);
+      ref.invalidate(historyProvider);
+      ref.invalidate(statusProvider);
+      ref.invalidate(showMissingProvider);
+      ref.invalidate(physicalMonitorsProvider);
+      ref.invalidate(logicalMonitorsProvider);
+    }
+
+    final scanButton = Button(
+      onPressed: scan,
+      child: Text(t('重新扫描显示器', 'Rescan displays')),
+    );
+    Widget empty(String title) => ScaffoldPage(
+      content: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            spacing: 16,
+            children: [
+              Text(title),
+              Text(
+                t(
+                  '请检查连接和 Windows 显示设置。',
+                  'Check the connection and Windows display settings.',
+                ),
+              ),
+              scanButton,
+            ],
+          ),
+        ),
+      ),
+    );
+    final List<int> logicalMonitors;
+    try {
+      logicalMonitors = ref.watch(logicalMonitorsProvider);
+    } catch (e) {
+      return empty('${t("枚举失败", "Enumeration failed")} · $e');
+    }
     final entries = <_MonitorEntry>[];
     for (final logical in logicalMonitors) {
       final List<int> physicalHandles;
@@ -87,7 +142,7 @@ class HomePage extends HookConsumerWidget {
     }
 
     if (entries.isEmpty) {
-      return ScaffoldPage(content: Center(child: Text(l10n.noMonitorsFound)));
+      return empty(l10n.noMonitorsFound);
     }
 
     final selectedEntry = entries
@@ -121,147 +176,216 @@ class HomePage extends HookConsumerWidget {
             final listWidth = wide ? 248.0 : constraints.maxWidth;
             final typography = FluentTheme.of(context).typography;
 
-            return Stack(
-              children: [
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: listWidth,
-                  child: Visibility(
-                    visible: wide || !showDetail,
-                    maintainState: true,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            l10n.monitorListTitle,
-                            style: typography.subtitle,
-                          ),
-                          const SizedBox(height: 8),
-                          Expanded(
-                            child: ListView(
-                              key: const ValueKey('monitor-list'),
-                              children: [
-                                for (final entry in entries)
-                                  ListTile.selectable(
-                                    key: ValueKey(
-                                      'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
-                                    ),
-                                    leading: const Icon(FluentIcons.screen),
-                                    title: Text(
-                                      entry.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    subtitle: Text(
-                                      entry.subtitle,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    selected:
-                                        selected.id == entry.id && showDetail,
-                                    onPressed: () {
-                                      selectedId.value = entry.id;
-                                      narrowDetail.value = true;
-                                    },
-                                  ),
-                              ],
+            final device = selected.id.physical;
+            void refresh() {
+              if (device == null) return;
+              ref.invalidate(monitorCapabilitiesProvider(device));
+              ref.invalidate(monitorTimingProvider(device));
+              ref.invalidate(monitorEdidProvider(selected.id.logical));
+              ref.invalidate(logicalMonitorNameProvider(selected.id.logical));
+              ref.invalidate(statusProvider(device));
+            }
+
+            void cycle(int delta) {
+              final nodes = [
+                if (wide || !showDetail) listFocus,
+                if (showDetail && device != null) ...[pageFocus, bodyFocus],
+              ];
+              if (nodes.isEmpty) return;
+              final index = nodes.indexWhere((n) => n.hasFocus);
+              final next = nodes[(index + delta) % nodes.length];
+              next.requestFocus();
+              next.nextFocus();
+            }
+
+            return CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.f5): showDetail
+                    ? refresh
+                    : scan,
+                const SingleActivator(LogicalKeyboardKey.f6): () => cycle(1),
+                const SingleActivator(LogicalKeyboardKey.f6, shift: true): () =>
+                    cycle(-1),
+                if (!wide && showDetail)
+                  const SingleActivator(
+                    LogicalKeyboardKey.arrowLeft,
+                    alt: true,
+                  ): () =>
+                      narrowDetail.value = false,
+                if (showDetail)
+                  for (int i = 0; i < 5; i++)
+                    SingleActivator(
+                      [
+                        LogicalKeyboardKey.digit1,
+                        LogicalKeyboardKey.digit2,
+                        LogicalKeyboardKey.digit3,
+                        LogicalKeyboardKey.digit4,
+                        LogicalKeyboardKey.digit5,
+                      ][i],
+                      control: true,
+                    ): () =>
+                        selectedSection.value = i * 10,
+              },
+              child: Stack(
+                key: ValueKey(generation.value),
+                children: [
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: listWidth,
+                    child: Visibility(
+                      visible: wide || !showDetail,
+                      maintainState: true,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              l10n.monitorListTitle,
+                              style: typography.subtitle,
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: wide ? listWidth : 0,
-                  top: 0,
-                  bottom: 0,
-                  right: 0,
-                  child: Visibility(
-                    visible: showDetail,
-                    maintainState: true,
-                    child: (selectedEntry != null || showDetail)
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  12,
-                                  16,
-                                  8,
-                                ),
-                                child: Row(
+                            const SizedBox(height: 8),
+                            Expanded(
+                              child: Focus(
+                                focusNode: listFocus,
+                                child: ListView(
+                                  key: const ValueKey('monitor-list'),
                                   children: [
-                                    if (!wide)
-                                      Padding(
-                                        padding:
-                                            const EdgeInsetsDirectional.only(
-                                              end: 8,
-                                            ),
-                                        child: Tooltip(
-                                          message: FluentLocalizations.of(
-                                            context,
-                                          ).backButtonTooltip,
-                                          child: IconButton(
-                                            key: const ValueKey('monitor-back'),
-                                            icon: const Icon(FluentIcons.back),
-                                            onPressed: () =>
-                                                narrowDetail.value = false,
-                                          ),
+                                    for (final entry in entries)
+                                      ListTile.selectable(
+                                        key: ValueKey(
+                                          'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
                                         ),
+                                        leading: const Icon(FluentIcons.screen),
+                                        title: Text(
+                                          entry.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        subtitle: Text(
+                                          entry.subtitle,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        selected:
+                                            selected.id == entry.id &&
+                                            showDetail,
+                                        onPressed: () {
+                                          selectedId.value = entry.id;
+                                          narrowDetail.value = true;
+                                        },
                                       ),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            selected.name,
-                                            style: typography.title,
-                                          ),
-                                          Text(
-                                            selected.subtitle,
-                                            style: typography.caption,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
                                   ],
                                 ),
                               ),
-                              Expanded(
-                                key: ValueKey(selected.id),
-                                child: selected.id.physical == null
-                                    ? Center(child: Text(l10n.unavailable))
-                                    : Target(
-                                        '${selected.name} · ${selected.subtitle}',
-                                        child: MonitorPage(
-                                          selected.id.physical!,
-                                          selected.id.logical,
-                                          initialSection: selectedSection.value,
-                                          onSectionChanged: (index) =>
-                                              selectedSection.value = index,
-                                        ),
-                                      ),
-                              ),
-                            ],
-                          )
-                        : const SizedBox.shrink(),
+                            ),
+                            scanButton,
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                if (wide)
                   Positioned(
-                    left: listWidth,
+                    left: wide ? listWidth : 0,
                     top: 0,
                     bottom: 0,
-                    child: const Divider(direction: Axis.vertical),
+                    right: 0,
+                    child: Visibility(
+                      visible: showDetail,
+                      maintainState: true,
+                      child: (selectedEntry != null || showDetail)
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    12,
+                                    16,
+                                    8,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      if (!wide)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsetsDirectional.only(
+                                                end: 8,
+                                              ),
+                                          child: Tooltip(
+                                            message: FluentLocalizations.of(
+                                              context,
+                                            ).backButtonTooltip,
+                                            child: IconButton(
+                                              key: const ValueKey(
+                                                'monitor-back',
+                                              ),
+                                              icon: const Icon(
+                                                FluentIcons.back,
+                                              ),
+                                              onPressed: () =>
+                                                  narrowDetail.value = false,
+                                            ),
+                                          ),
+                                        ),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              selected.name,
+                                              style: typography.title,
+                                            ),
+                                            Text(
+                                              selected.subtitle,
+                                              style: typography.caption,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (device != null)
+                                        IconButton(
+                                          icon: const Icon(FluentIcons.refresh),
+                                          onPressed: refresh,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Expanded(
+                                  key: ValueKey(selected.id),
+                                  child: selected.id.physical == null
+                                      ? Center(child: Text(l10n.unavailable))
+                                      : Target(
+                                          '${selected.name} · ${selected.subtitle}',
+                                          child: MonitorPage(
+                                            selected.id.physical!,
+                                            selected.id.logical,
+                                            pageFocus: pageFocus,
+                                            bodyFocus: bodyFocus,
+                                            initialSection:
+                                                selectedSection.value,
+                                            onSectionChanged: (index) =>
+                                                selectedSection.value = index,
+                                          ),
+                                        ),
+                                ),
+                              ],
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                   ),
-              ],
+                  if (wide)
+                    Positioned(
+                      left: listWidth,
+                      top: 0,
+                      bottom: 0,
+                      child: const Divider(direction: Axis.vertical),
+                    ),
+                ],
+              ),
             );
           },
         );

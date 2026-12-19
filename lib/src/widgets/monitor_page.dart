@@ -16,10 +16,13 @@ class MonitorPage extends HookConsumerWidget {
     this.handle,
     this.logicalHandle, {
     super.key,
+    required this.pageFocus,
+    required this.bodyFocus,
     required this.initialSection,
     required this.onSectionChanged,
   });
   final int handle, logicalHandle, initialSection;
+  final FocusNode pageFocus, bodyFocus;
   final ValueChanged<int> onSectionChanged;
   static const pages = [
     [
@@ -157,7 +160,7 @@ class MonitorPage extends HookConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Navigation(labels, page, go),
+          Focus(focusNode: pageFocus, child: _Navigation(labels, page, go)),
           if (page != 0)
             _Navigation(
               subs[page],
@@ -167,48 +170,54 @@ class MonitorPage extends HookConsumerWidget {
             ),
           const Divider(),
           Expanded(
-            child: SingleChildScrollView(
-              key: PageStorageKey((handle, initialSection)),
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
-                children: [
-                  if (caps.hasError || caps.value?.vcpCodes.isEmpty == true)
-                    InfoBar(
-                      severity: InfoBarSeverity.warning,
-                      title: Text(
-                        caps.hasError
-                            ? t(
-                                '能力读取失败，仅尝试基础控制',
-                                'Capabilities failed. Limited controls only.',
-                              )
-                            : t(
-                                '未提供 VCP 列表，仅尝试基础控制',
-                                'No VCP list. Limited controls only.',
-                              ),
+            child: Focus(
+              focusNode: bodyFocus,
+              child: SingleChildScrollView(
+                key: PageStorageKey((handle, initialSection)),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    if (caps.hasError || caps.value?.vcpCodes.isEmpty == true)
+                      InfoBar(
+                        severity: InfoBarSeverity.warning,
+                        title: Text(
+                          caps.hasError
+                              ? t(
+                                  '能力读取失败，仅尝试基础控制',
+                                  'Capabilities failed. Limited controls only.',
+                                )
+                              : t(
+                                  '未提供 VCP 列表，仅尝试基础控制',
+                                  'No VCP list. Limited controls only.',
+                                ),
+                        ),
+                        content: Text(
+                          '10 / 12 / 60 / 62 / D6 / DF\n${caps.error ?? ""}',
+                        ),
+                        action: Button(
+                          onPressed: () => ref.invalidate(
+                            monitorCapabilitiesProvider(handle),
+                          ),
+                          child: Text(t('重试', 'Retry')),
+                        ),
                       ),
-                      content: Text(
-                        '10 / 12 / 60 / 62 / D6 / DF\n${caps.error ?? ""}',
+                    if (groups.isNotEmpty && page != 0)
+                      Checkbox(
+                        checked: show,
+                        onChanged: (v) =>
+                            ref
+                                    .read(showMissingProvider(handle).notifier)
+                                    .state =
+                                v ?? false,
+                        content: Text(t('显示未提供项', 'Show unavailable')),
                       ),
-                      action: Button(
-                        onPressed: () =>
-                            ref.invalidate(monitorCapabilitiesProvider(handle)),
-                        child: Text(t('重试', 'Retry')),
-                      ),
-                    ),
-                  if (groups.isNotEmpty && page != 0)
-                    Checkbox(
-                      checked: show,
-                      onChanged: (v) =>
-                          ref.read(showMissingProvider(handle).notifier).state =
-                              v ?? false,
-                      content: Text(t('显示未提供项', 'Show unavailable')),
-                    ),
-                  if (caps.isLoading && page != 4) const ProgressBar(),
-                  content,
-                  if (page == 2 && sub == 2) _WindowsSave(handle),
-                ],
+                    if (caps.isLoading && page != 4) const ProgressBar(),
+                    content,
+                    if (page == 2 && sub == 2) _WindowsSave(handle),
+                  ],
+                ),
               ),
             ),
           ),

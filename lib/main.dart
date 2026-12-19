@@ -41,9 +41,24 @@ class HomePage extends HookConsumerWidget {
     final selectedIndex = useState(0);
     final logicalMonitors = ref.watch(logicalMonitorsProvider);
     final items = <NavigationPaneItem>[];
+    var pageCount = 0;
     for (final hMonitor in logicalMonitors) {
       final paneItems = <NavigationPaneItem>[];
-      final physicalHandles = ref.watch(physicalMonitorsProvider(hMonitor));
+      final List<int> physicalHandles;
+      try {
+        physicalHandles = ref.watch(physicalMonitorsProvider(hMonitor));
+      } catch (_) {
+        pageCount++;
+        items.add(
+          PaneItem(
+            icon: const Icon(Icons.monitor),
+            title: Text(l10n.unknownMonitor),
+            body: ScaffoldPage(content: Center(child: Text(l10n.unavailable))),
+          ),
+        );
+        continue;
+      }
+      pageCount += physicalHandles.length;
       for (final physicalHandle in physicalHandles) {
         final edidInfo = ref.watch(monitorEdidProvider(hMonitor));
         final monitorName =
@@ -57,9 +72,12 @@ class HomePage extends HookConsumerWidget {
         );
       }
       if (paneItems.length > 1) {
-        final logicalMonitorName = ref.watch(
-          logicalMonitorNameProvider(hMonitor),
-        );
+        String logicalMonitorName;
+        try {
+          logicalMonitorName = ref.watch(logicalMonitorNameProvider(hMonitor));
+        } catch (_) {
+          logicalMonitorName = l10n.unknownMonitor;
+        }
         items.add(
           PaneItemExpander(
             initiallyExpanded: true,
@@ -79,7 +97,7 @@ class HomePage extends HookConsumerWidget {
 
     return NavigationView(
       pane: NavigationPane(
-        selected: selectedIndex.value,
+        selected: selectedIndex.value.clamp(0, pageCount - 1),
         onChanged: (index) => selectedIndex.value = index,
         items: items,
       ),

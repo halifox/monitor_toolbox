@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi' as ffi;
 import 'dart:isolate';
 
@@ -10,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api/ddc_bindings.dart';
 import 'api/capabilities_info.dart';
 import 'api/edid_info.dart';
+import 'api/monitor_request_queue.dart';
 import 'api/vcp_feature.dart';
 
 final logicalMonitorsProvider = Provider<List<int>>(logicalMonitors);
@@ -32,11 +34,15 @@ final monitorIoProvider = Provider(
   ),
 );
 
+final _monitorRequestQueuesProvider = Provider((_) => MonitorRequestQueues());
+
 final monitorCapabilitiesProvider =
-    FutureProvider.family<CapabilitiesInfo, int>(
-      (ref, handle) => ref.watch(monitorIoProvider).capabilities(handle),
-      retry: (_, _) => null,
-    );
+    FutureProvider.family<CapabilitiesInfo, int>((ref, handle) {
+      final io = ref.watch(monitorIoProvider);
+      return ref
+          .watch(_monitorRequestQueuesProvider)
+          .run(handle, () => io.capabilities(handle));
+    }, retry: (_, _) => null);
 
 Future<CapabilitiesInfo?> _optionalCapabilities(
   Future<CapabilitiesInfo> pending,
@@ -51,6 +57,7 @@ final featureValueProvider =
       feature,
     ) async {
       final io = ref.watch(monitorIoProvider);
+      final queues = ref.watch(_monitorRequestQueuesProvider);
       final capabilities = await _optionalCapabilities(
         ref.watch(monitorCapabilitiesProvider(feature.handle).future),
       );
@@ -61,12 +68,28 @@ final featureValueProvider =
       if (access == VcpAccess.writeOnly || access == VcpAccess.table) {
         throw UnsupportedError('VCP ${hex(feature.code)} has no scalar read');
       }
-      return io.read(feature.handle, feature.code);
+      if (!_canProbeVcp(feature.code, capabilities)) {
+        throw UnsupportedError('VCP ${hex(feature.code)} was not advertised');
+      }
+      if (!ref.mounted) throw StateError('VCP read was disposed');
+      return queues.run(
+        feature.handle,
+        () => io.read(feature.handle, feature.code),
+      );
     }, retry: (_, _) => null);
+
+bool _canProbeVcp(int code, CapabilitiesInfo? capabilities) {
+  final advertised = capabilities?.vcpCodes;
+  if (advertised != null && advertised.isNotEmpty) {
+    return advertised.contains(code);
+  }
+  return const {0x10, 0x12, 0x60, 0x62, 0xD6, 0xDF}.contains(code);
+}
 
 /// Returns true if a readable value was refreshed after the write.
 final writeVcpProvider = Provider((ref) {
   final io = ref.watch(monitorIoProvider);
+  final queues = ref.watch(_monitorRequestQueuesProvider);
   return (int handle, int code, int value, {int? maximum}) async {
     final capabilities = await _optionalCapabilities(
       ref.read(monitorCapabilitiesProvider(handle).future),
@@ -74,6 +97,7 @@ final writeVcpProvider = Provider((ref) {
     final access = vcpAccess(code, version: capabilities?.mccsVersion);
     if (access == VcpAccess.table ||
         access == VcpAccess.readOnly ||
+        !_canProbeVcp(code, capabilities) ||
         (access == VcpAccess.writeOnly &&
             !(capabilities?.vcpCodes.contains(code) ?? false))) {
       throw UnsupportedError('VCP ${hex(code)} has no supported scalar write');
@@ -90,7 +114,8 @@ final writeVcpProvider = Provider((ref) {
       );
     }
 
-    await io.write(handle, code, value);
+    if (!ref.mounted) throw StateError('VCP write was disposed');
+    await queues.run(handle, () => io.write(handle, code, value));
     if (!ref.mounted || code == 0x60 || code == 0xD6) return false;
 
     final affected = switch (code) {
@@ -126,10 +151,12 @@ Set<int> _activeVcpCodes(Ref ref, int handle) => ref.container
     .toSet();
 
 final saveMonitorSettingsProvider = FutureProvider.autoDispose
-    .family<void, int>(
-      (ref, handle) => ref.watch(monitorIoProvider).save(handle),
-      retry: (_, _) => null,
-    );
+    .family<void, int>((ref, handle) {
+      final io = ref.watch(monitorIoProvider);
+      return ref
+          .watch(_monitorRequestQueuesProvider)
+          .run(handle, () => io.save(handle));
+    }, retry: (_, _) => null);
 
 final monitorEdidProvider = FutureProvider.family<EdidInfo?, int>(monitorEdid);
 
@@ -241,13 +268,18 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
       handles.add(raw.hPhysicalMonitor);
     }
     final monitorHandles = List<int>.unmodifiable(handles);
+    final queues = ref.read(_monitorRequestQueuesProvider);
     ref.onDispose(() {
       for (final handle in monitorHandles) {
-        if (destroyPhysicalMonitor(handle) == 0) {
-          debugPrint(
-            '[Provider] physicalMonitors: 释放物理监视器句柄失败, Win32 错误 ${getLastError()}',
-          );
-        }
+        unawaited(
+          queues.close(handle, () {
+            if (destroyPhysicalMonitor(handle) == 0) {
+              debugPrint(
+                '[Provider] physicalMonitors: 释放物理监视器句柄失败, Win32 错误 ${getLastError()}',
+              );
+            }
+          }),
+        );
       }
     });
     debugPrint(

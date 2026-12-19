@@ -8,8 +8,9 @@ import 'package:ffi/ffi.dart';
 import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'api/ddc_bindings.dart';
 import 'api/capabilities_info.dart';
+import 'api/ddc_bindings.dart';
+import 'api/ddc_ci_table_reader.dart';
 import 'api/edid_info.dart';
 import 'api/monitor_request_queue.dart';
 import 'api/monitor_edid.dart';
@@ -37,6 +38,25 @@ final monitorIoProvider = Provider(
 );
 
 final _monitorRequestQueuesProvider = Provider((_) => MonitorRequestQueues());
+
+/// A vendor backend can supply a raw transport for a verified physical handle.
+final ddcCiTransportProvider = Provider.family<DdcCiTransport?, int>(
+  (_, _) => null,
+);
+
+final tableVcpProvider = FutureProvider.autoDispose
+    .family<Uint8List, ({int handle, int code})>((ref, feature) {
+      final transport = ref.watch(ddcCiTransportProvider(feature.handle));
+      if (transport == null) {
+        throw UnsupportedError('This display has no raw DDC/CI transport');
+      }
+      return ref
+          .watch(_monitorRequestQueuesProvider)
+          .run(
+            feature.handle,
+            () => DdcCiTableReader(transport).read(feature.code),
+          );
+    }, retry: (_, _) => null);
 
 final monitorCapabilitiesProvider =
     FutureProvider.family<CapabilitiesInfo, int>((ref, handle) {

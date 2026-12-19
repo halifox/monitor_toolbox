@@ -8,7 +8,7 @@
 | DDC Monitor Controller | [b4ea59e](https://github.com/DreamNya/DDC-Monitor-Controller/tree/b4ea59e4888f678c9e4e38b1bda677311977b924) | Node 原生扩展使用 [Dxva2 标量读取、写入和能力查询](https://github.com/DreamNya/DDC-Monitor-Controller/blob/b4ea59e4888f678c9e4e38b1bda677311977b924/native/MonitorNative/addon.cpp#L272-L377)。高级操作提供读、写和按最大值计算的相对调节。 |
 | monitor_toolbox | 当前分支 | Dart FFI 调用同一组 Dxva2 API，按物理显示器串行调度。普通控件按 MCCS 版本和访问权限限制操作，可回读的参数写入后刷新。 |
 
-三者查询能力都使用 `GetCapabilitiesStringLength` 和 `CapabilitiesRequestAndCapabilitiesReply`。标量读写使用 `GetVCPFeatureAndVCPFeatureReply` 和 `SetVCPFeature`。DDC Monitor Controller 的高级 VCP 输入框接收代码和值，传输层仍使用标量 API。三份实现都没有表格传输或原始 DDC/CI 字节传输。 [Microsoft 显示器控制 API 清单](https://learn.microsoft.com/en-us/windows/desktop/Monitor/monitor-configuration-functions)
+三者查询能力都使用 `GetCapabilitiesStringLength` 和 `CapabilitiesRequestAndCapabilitiesReply`。标量读写使用 `GetVCPFeatureAndVCPFeatureReply` 和 `SetVCPFeature`。DDC Monitor Controller 的高级 VCP 输入框接收代码和值，传输层仍使用标量 API。这组公共 API 提供标量传输，三份实现都未接入能在 Windows 实机交换原始 DDC/CI 字节的厂商通道。 [Microsoft 显示器控制 API 清单](https://learn.microsoft.com/en-us/windows/desktop/Monitor/monitor-configuration-functions)
 
 ## 适用的做法
 
@@ -33,3 +33,9 @@
 3. 通过读取后再验证表格写入。使用厂商说明明确允许改写、可备份并恢复的测试表。用两台显示器重复目标匹配，记录 Windows 版本、GPU、驱动、连接方式和显示器固件。
 
 本次核查已在本地对照固定版本源码并验证应用的支持控制码和时序界面。厂商通道仍处于方案验证阶段，当前 macOS 环境没有 Windows 目标 GPU 及驱动，尚无实机报文结果。
+
+## 当前实现
+
+项目已加入 DDC/CI 原始帧编解码和 E2/E4 表格读取。传输接口接收 7 位 I²C 地址和不含地址字节的报文，并负责在发送后按要求等待再读取。编码器使用包含四字节载荷的 E2 请求，读表会校验片段偏移，并区分空消息重试和表示结束的零数据 E4 片段。模拟测试已覆盖分片、异常帧及同屏队列独占。
+
+厂商适配器可按物理显示器句柄提供 `ddcCiTransportProvider`，由 `tableVcpProvider` 在现有同屏队列中读取整张表。默认没有原始通道，现有 Dxva2 标量操作照常使用原有路径。

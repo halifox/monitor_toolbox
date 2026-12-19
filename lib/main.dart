@@ -63,7 +63,7 @@ class HomePage extends HookConsumerWidget {
       final edid = ref.watch(monitorEdidProvider(logical)).value;
       final String name;
       if (edid != null) {
-        name = edid.manufacturerName;
+        name = edid.displayName ?? edid.manufacturerName;
       } else {
         String fallback;
         try {

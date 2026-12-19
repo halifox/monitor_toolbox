@@ -123,11 +123,18 @@ class MonitorPage extends HookConsumerWidget {
           ],
         ),
       ),
-      3 => Column(
-        children: [
-          MonitorInformation(handle, logicalHandle, protocol: sub == 1),
-          if (sub == 0) controls,
-        ],
+      3 => MonitorInformation(
+        handle,
+        logicalHandle,
+        protocol: sub == 1,
+        details: controls,
+        onInspect: (code) {
+          ref.read(draftProvider(handle).notifier).state = (
+            '0x${hex(code)}',
+            '',
+          );
+          onSectionChanged(40);
+        },
       ),
       4 when sub == 0 => AdvancedVcpPanel(handle, initiallyExpanded: true),
       _ => controls,

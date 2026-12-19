@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 class EdidInfo {
   final String manufacturerName;
+  final String? displayName;
+  final String? manufacturerCode;
   final String productCode;
   final String serialNumber;
   final String manufactured;
@@ -13,6 +15,8 @@ class EdidInfo {
 
   const EdidInfo({
     required this.manufacturerName,
+    this.displayName,
+    this.manufacturerCode,
     required this.productCode,
     required this.serialNumber,
     required this.manufactured,
@@ -45,6 +49,8 @@ class EdidInfo {
 
       return EdidInfo(
         manufacturerName: manufacturerName,
+        displayName: _parseMonitorName(edidData),
+        manufacturerCode: manufacturerName.substring(0, 3),
         productCode: productCode,
         serialNumber: serialNumber,
         manufactured: manufactured,
@@ -83,7 +89,8 @@ class EdidInfo {
       final int descriptorStart = offset + (i * 18);
       if (descriptorStart + 17 >= data.length) break;
 
-      final int pixelClock = data[descriptorStart] | (data[descriptorStart + 1] << 8);
+      final int pixelClock =
+          data[descriptorStart] | (data[descriptorStart + 1] << 8);
       if (pixelClock != 0) continue;
 
       final int tag = data[descriptorStart + 3];
@@ -114,13 +121,17 @@ class EdidInfo {
     final String manufacturerCode = String.fromCharCodes([char1, char2, char3]);
 
     final int productId = data[10] | (data[11] << 8);
-    final String productCode = productId.toRadixString(16).toUpperCase().padLeft(4, '0');
+    final String productCode = productId
+        .toRadixString(16)
+        .toUpperCase()
+        .padLeft(4, '0');
 
     return '$manufacturerCode$productCode';
   }
 
   static String _parseSerialNumber(Uint8List data) {
-    final int serial = data[12] | (data[13] << 8) | (data[14] << 16) | (data[15] << 24);
+    final int serial =
+        data[12] | (data[13] << 8) | (data[14] << 16) | (data[15] << 24);
     if (serial == 0 || serial == 1) {
       return _parseSerialFromDescriptor(data) ?? serial.toString();
     }
@@ -133,7 +144,8 @@ class EdidInfo {
       final int descriptorStart = offset + (i * 18);
       if (descriptorStart + 17 >= data.length) break;
 
-      final int pixelClock = data[descriptorStart] | (data[descriptorStart + 1] << 8);
+      final int pixelClock =
+          data[descriptorStart] | (data[descriptorStart + 1] << 8);
       if (pixelClock != 0) continue;
 
       final int tag = data[descriptorStart + 3];
@@ -213,19 +225,25 @@ class EdidInfo {
       final int descriptorStart = offset + (i * 18);
       if (descriptorStart + 17 >= data.length) break;
 
-      final int pixelClock = data[descriptorStart] | (data[descriptorStart + 1] << 8);
+      final int pixelClock =
+          data[descriptorStart] | (data[descriptorStart + 1] << 8);
       if (pixelClock == 0) continue;
 
-      final int hActive = data[descriptorStart + 2] | ((data[descriptorStart + 4] & 0xF0) << 4);
-      final int hBlank = data[descriptorStart + 3] | ((data[descriptorStart + 4] & 0x0F) << 8);
-      final int vActive = data[descriptorStart + 5] | ((data[descriptorStart + 7] & 0xF0) << 4);
-      final int vBlank = data[descriptorStart + 6] | ((data[descriptorStart + 7] & 0x0F) << 8);
+      final int hActive =
+          data[descriptorStart + 2] | ((data[descriptorStart + 4] & 0xF0) << 4);
+      final int hBlank =
+          data[descriptorStart + 3] | ((data[descriptorStart + 4] & 0x0F) << 8);
+      final int vActive =
+          data[descriptorStart + 5] | ((data[descriptorStart + 7] & 0xF0) << 4);
+      final int vBlank =
+          data[descriptorStart + 6] | ((data[descriptorStart + 7] & 0x0F) << 8);
 
       if (hActive > 0 && vActive > 0) {
         final double pixelClockMHz = pixelClock / 100.0;
         final int hTotal = hActive + hBlank;
         final int vTotal = vActive + vBlank;
-        final double refreshRate = (pixelClockMHz * 1000000) / (hTotal * vTotal);
+        final double refreshRate =
+            (pixelClockMHz * 1000000) / (hTotal * vTotal);
 
         return '${hActive}x$vActive at ${refreshRate.round()}Hz x 2';
       }

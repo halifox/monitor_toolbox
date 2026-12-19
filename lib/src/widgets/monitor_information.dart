@@ -1,3 +1,7 @@
+import '../api/vcp_feature.dart';
+import 'workspace.dart';
+import 'monitor_controls.dart';
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -7,14 +11,18 @@ import 'package:monitor_toolbox/src/providers.dart';
 import 'package:monitor_toolbox/src/widgets/control_tiles.dart';
 import 'package:monitor_toolbox/src/widgets/soft_group.dart';
 
-class MonitorInformation extends ConsumerWidget {
+class MonitorInformation extends HookConsumerWidget {
   const MonitorInformation(
     this.handle,
     this.logicalHandle, {
     super.key,
     this.protocol = false,
+    required this.details,
+    required this.onInspect,
   });
 
+  final Widget details;
+  final ValueChanged<int> onInspect;
   final bool protocol;
   final int handle;
   final int logicalHandle;
@@ -25,15 +33,188 @@ class MonitorInformation extends ConsumerWidget {
     final edid = ref.watch(monitorEdidProvider(logicalHandle));
     final capabilities = ref.watch(monitorCapabilitiesProvider(handle));
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        if (!protocol) ...[
+    final t = context.tr;
+    final cap = capabilities.value;
+    final query = useState('');
+    final focus = useFocusNode();
+    final access = useState<VcpAccess?>(null);
+    final all = useState(false);
+    final names = featureNames(l10n);
+    final declared = cap?.vcpCodes ?? <int>{};
+    final codes = {
+      ...declared,
+      if (all.value || query.value.isNotEmpty) ...names.keys,
+      if (all.value || query.value.isNotEmpty) ...[0x78, 0x7E],
+    }.toList()..sort();
+    String list(Iterable<int>? codes) => codes == null || codes.isEmpty
+        ? '—'
+        : codes.map((v) => '0x${hex(v)}').join(' ');
+    if (protocol) {
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+              focus.requestFocus,
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Text(
+              'DDC/CI    Model  ${cap?.model ?? "—"}    Type  ${cap?.type ?? "—"}    MCCS  ${cap?.mccsVersion ?? "—"}\nCommands   ${list(cap?.commands)}',
+              style: const TextStyle(fontFamily: 'Consolas'),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Button(
+                  onPressed: () =>
+                      ref.invalidate(monitorCapabilitiesProvider(handle)),
+                  child: Text(t('重新读取能力', 'Reload capabilities')),
+                ),
+                Button(
+                  onPressed: () =>
+                      ref.invalidate(monitorEdidProvider(logicalHandle)),
+                  child: Text(t('重新读取 EDID', 'Reload EDID')),
+                ),
+              ],
+            ),
+            SoftGroup(
+              title: l10n.capabilitiesString,
+              children: [
+                _ProtocolText(
+                  'DDC/CI',
+                  capabilities.whenData((v) => v.rawString),
+                ),
+              ],
+            ),
+            SoftGroup(
+              title: 'EDID · ${l10n.rawData}',
+              children: [
+                _ProtocolText('EDID', edid.whenData((v) => v?.rawData)),
+              ],
+            ),
+            Text(
+              l10n.controlCodesSupported,
+              style: FluentTheme.of(context).typography.subtitle,
+            ),
+            TextBox(
+              focusNode: focus,
+              placeholder: t('按名称或代码搜索 · Ctrl+F', 'Name or code · Ctrl+F'),
+              onChanged: (v) => query.value = v.trim().toLowerCase(),
+            ),
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              children: [
+                Checkbox(
+                  checked: all.value,
+                  onChanged: (v) => all.value = v ?? false,
+                  content: Text(t('全部已知项', 'All known codes')),
+                ),
+                ComboBox<int>(
+                  value: access.value?.index ?? -1,
+                  items: [
+                    ComboBoxItem(
+                      value: -1,
+                      child: Text(t('全部权限', 'All access types')),
+                    ),
+                    for (final a in VcpAccess.values)
+                      ComboBoxItem(
+                        value: a.index,
+                        child: Text(context.permission(a)),
+                      ),
+                  ],
+                  onChanged: (v) => access.value = v == null || v < 0
+                      ? null
+                      : VcpAccess.values[v],
+                ),
+              ],
+            ),
+            for (final code in codes)
+              if (('0x${hex(code)} ${names[code] ?? ""}')
+                      .toLowerCase()
+                      .contains(query.value) &&
+                  (access.value == null ||
+                      vcpAccess(code, version: cap?.mccsVersion) ==
+                          access.value))
+                Builder(
+                  builder: (context) {
+                    final a = vcpAccess(code, version: cap?.mccsVersion);
+                    final source = cap == null
+                        ? '—'
+                        : declared.contains(code)
+                        ? t('已声明', 'Advertised')
+                        : t('未声明', 'Not advertised');
+                    return Card(
+                      child: Wrap(
+                        spacing: 16,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('0x${hex(code)}   ${names[code] ?? "—"}'),
+                          Text('$source · ${context.permission(a)}'),
+                          Text(list(cap?.vcpValues[code])),
+                          if (a != VcpAccess.table)
+                            Button(
+                              onPressed: () => onInspect(code),
+                              child: Text(t('诊断 →', 'Inspect →')),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+          ],
+        ),
+      );
+    }
+    String win32;
+    try {
+      win32 = ref.watch(logicalMonitorNameProvider(logicalHandle));
+    } catch (_) {
+      win32 = '—';
+    }
+    final info = edid.value;
+    final timing = ref.watch(monitorTimingProvider(handle)).value;
+    final summary =
+        'EDID   ${info?.manufacturerName ?? "—"}\nProduct   ${info?.productCode ?? "—"}\nS/N   ${info?.serialNumber ?? "—"}\nWin32   $win32\nDDC model   ${cap?.model ?? "—"}\nMCCS   ${cap?.mccsVersion ?? "—"}\nTiming   ${timing ?? "—"}';
+    return Pair(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Button(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: summary));
+                  if (context.mounted) {
+                    ref.read(statusProvider(handle).notifier).state =
+                        l10n.protocolDataCopied;
+                  }
+                },
+                child: Text(t('复制设备信息', 'Copy identity')),
+              ),
+              Button(
+                onPressed: () => ref.invalidate(monitorTimingProvider(handle)),
+                child: Text(t('重新读取时序', 'Reload timing')),
+              ),
+            ],
+          ),
+          CurrentTimingTile(handle),
+          Card(
+            child: Text(
+              'Win32    $win32\nDDC model    ${cap?.model ?? "—"}\nEDID    ${info?.displayName ?? info?.manufacturerName ?? "—"}',
+              style: const TextStyle(height: 1.7),
+            ),
+          ),
           StaticTextListTile(
             l10n.manufacturerName,
             edid,
-            (value) => value.manufacturerName,
+            (value) => value.manufacturerCode ?? value.manufacturerName,
           ),
           StaticTextListTile(
             l10n.productCode,
@@ -55,7 +236,7 @@ class MonitorInformation extends ConsumerWidget {
             capabilities,
             (value) => value.mccsVersion,
           ),
-          CurrentTimingTile(handle),
+
           SoftGroup(
             title: l10n.displayIdentification,
             children: [
@@ -81,28 +262,9 @@ class MonitorInformation extends ConsumerWidget {
               ),
             ],
           ),
-        ] else
-          SoftGroup(
-            initiallyExpanded: true,
-            title: l10n.commandInterface,
-            children: [
-              StaticTextListTile(
-                'DDC/CI',
-                capabilities,
-                (_) => l10n.ddcciSupported,
-              ),
-              SupportedVcpCodesTile(capabilities),
-              _ProtocolText(
-                l10n.capabilitiesString,
-                capabilities.whenData((value) => value.rawString),
-              ),
-              _ProtocolText(
-                l10n.rawData,
-                edid.whenData((value) => value?.rawData),
-              ),
-            ],
-          ),
-      ],
+        ],
+      ),
+      details,
     );
   }
 }

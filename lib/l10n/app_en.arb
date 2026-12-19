@@ -4,6 +4,7 @@
   "@appTitle": {
     "description": "Application title"
   },
+  "noMonitorsFound": "No compatible monitors found.",
   "unknownMonitor": "Unknown Monitor",
   "displayIdentification": "Display Identification",
   "manufacturerName": "Manufacturer name",

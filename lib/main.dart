@@ -37,6 +37,7 @@ class HomePage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final selectedIndex = useState(0);
     final logicalMonitors = ref.watch(logicalMonitorsProvider);
     final items = <NavigationPaneItem>[];
@@ -46,8 +47,7 @@ class HomePage extends HookConsumerWidget {
       for (final physicalHandle in physicalHandles) {
         final edidInfo = ref.watch(monitorEdidProvider(hMonitor));
         final monitorName =
-            edidInfo.value?.manufacturerName ??
-            AppLocalizations.of(context)!.unknownMonitor;
+            edidInfo.value?.manufacturerName ?? l10n.unknownMonitor;
         paneItems.add(
           PaneItem(
             icon: const Icon(Icons.monitor),
@@ -71,6 +71,10 @@ class HomePage extends HookConsumerWidget {
       } else {
         items.addAll(paneItems);
       }
+    }
+
+    if (items.isEmpty) {
+      return ScaffoldPage(content: Center(child: Text(l10n.noMonitorsFound)));
     }
 
     return NavigationView(

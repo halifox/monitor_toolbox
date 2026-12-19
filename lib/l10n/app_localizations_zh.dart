@@ -15,6 +15,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appTitle => 'monitor_toolbox';
 
   @override
+  String get noMonitorsFound => '未找到兼容的显示器。';
+
+  @override
   String get unknownMonitor => '未知显示器';
 
   @override

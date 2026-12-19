@@ -1,6 +1,7 @@
 {
   "@@locale": "zh",
   "appTitle": "monitor_toolbox",
+  "noMonitorsFound": "未找到兼容的显示器。",
   "unknownMonitor": "未知显示器",
   "displayIdentification": "显示器识别",
   "manufacturerName": "制造商名称",

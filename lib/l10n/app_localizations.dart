@@ -105,6 +105,12 @@ abstract class AppLocalizations {
   /// **'monitor_toolbox'**
   String get appTitle;
 
+  /// No description provided for @noMonitorsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No compatible monitors found.'**
+  String get noMonitorsFound;
+
   /// No description provided for @unknownMonitor.
   ///
   /// In en, this message translates to:

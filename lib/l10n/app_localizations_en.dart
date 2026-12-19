@@ -15,6 +15,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'monitor_toolbox';
 
   @override
+  String get noMonitorsFound => 'No compatible monitors found.';
+
+  @override
   String get unknownMonitor => 'Unknown Monitor';
 
   @override

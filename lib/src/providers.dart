@@ -120,9 +120,7 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
     final int count = countPointer.value;
     debugPrint('[Provider] physicalMonitors: 物理监视器数量 = $count');
     if (count == 0) {
-      throw StateError(
-        'Monitor handle $hMonitor has no associated physical monitors.',
-      );
+      return const [];
     }
     final ffi.Pointer<PhysicalMonitor> physicalArray = arena<PhysicalMonitor>(
       count,

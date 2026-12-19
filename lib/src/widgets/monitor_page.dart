@@ -83,6 +83,7 @@ class MonitorPage extends HookConsumerWidget {
       [t('身份与时序', 'Identity and timing'), t('协议数据', 'Protocol data')],
       [t('高级 VCP', 'Advanced VCP'), 'DPVL'],
     ];
+    final search = useFocusNode();
     final page = initialSection ~/ 10;
     final sub = initialSection % 10;
     final last = useMemoized(() => List.filled(5, 0));
@@ -129,6 +130,7 @@ class MonitorPage extends HookConsumerWidget {
       3 => MonitorInformation(
         handle,
         logicalHandle,
+        searchFocus: search,
         protocol: sub == 1,
         details: controls,
         onInspect: (code) {
@@ -144,6 +146,9 @@ class MonitorPage extends HookConsumerWidget {
     };
     return CallbackShortcuts(
       bindings: {
+        if (page == 3 && sub == 1)
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+              search.requestFocus,
         for (var i = 0; i < 5; i++)
           SingleActivator(
             [
@@ -239,7 +244,7 @@ class MonitorPage extends HookConsumerWidget {
   }
 }
 
-class _Navigation extends StatelessWidget {
+class _Navigation extends HookWidget {
   const _Navigation(
     this.labels,
     this.index,
@@ -251,39 +256,117 @@ class _Navigation extends StatelessWidget {
   final ValueChanged<int> select;
   final bool secondary;
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      if (secondary && box.maxWidth < 540) {
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: ComboBox<int>(
-            value: index,
-            items: [
-              for (int i = 0; i < labels.length; i++)
-                ComboBoxItem(value: i, child: Text(labels[i])),
-            ],
-            onChanged: (i) {
-              if (i != null) select(i);
-            },
+  Widget build(BuildContext context) {
+    final nodes = useMemoized(
+      () => List.generate(labels.length, (_) => FocusNode()),
+      [labels.length],
+    );
+    useEffect(
+      () => () {
+        for (final node in nodes) {
+          node.dispose();
+        }
+      },
+      [nodes],
+    );
+    void move(int delta) {
+      final current = nodes.indexWhere((n) => n.hasFocus);
+      final next = (current + delta) % labels.length;
+      select(next);
+      nodes[next].requestFocus();
+    }
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (secondary && box.maxWidth < 540) {
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: ComboBox<int>(
+              value: index,
+              items: [
+                for (int i = 0; i < labels.length; i++)
+                  ComboBoxItem(value: i, child: Text(labels[i])),
+              ],
+              onChanged: (i) {
+                if (i != null) select(i);
+              },
+            ),
+          );
+        }
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowLeft): () => move(-1),
+            const SingleActivator(LogicalKeyboardKey.arrowRight): () => move(1),
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Wrap(
+              spacing: 4,
+              runSpacing: 2,
+              children: [
+                for (int i = 0; i < labels.length; i++)
+                  if (secondary)
+                    ToggleButton(
+                      focusNode: nodes[i],
+                      checked: index == i,
+                      onChanged: (_) => select(i),
+                      child: Text(labels[i]),
+                    )
+                  else
+                    Semantics(
+                      selected: index == i,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              width: 3,
+                              color: index == i
+                                  ? FluentTheme.of(context).accentColor.light
+                                  : Colors.transparent,
+                            ),
+                          ),
+                        ),
+                        child: Button(
+                          focusNode: nodes[i],
+                          style: ButtonStyle(
+                            shape: const WidgetStatePropertyAll(
+                              RoundedRectangleBorder(
+                                borderRadius: BorderRadius.all(
+                                  Radius.circular(4),
+                                ),
+                              ),
+                            ),
+                            backgroundColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.hovered)
+                                  ? Colors.white.withValues(alpha: 0.07)
+                                  : Colors.transparent,
+                            ),
+                            padding: WidgetStatePropertyAll(
+                              EdgeInsets.symmetric(
+                                horizontal: box.maxWidth < 500 ? 7 : 14,
+                                vertical: 8,
+                              ),
+                            ),
+                          ),
+                          onPressed: () => select(i),
+                          child: Text(
+                            labels[i],
+                            style: TextStyle(
+                              fontWeight: index == i
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+              ],
+            ),
           ),
         );
-      }
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Wrap(
-          spacing: 4,
-          children: [
-            for (int i = 0; i < labels.length; i++)
-              ToggleButton(
-                checked: index == i,
-                onChanged: (_) => select(i),
-                child: Text(labels[i]),
-              ),
-          ],
-        ),
-      );
-    },
-  );
+      },
+    );
+  }
 }
 
 class _WindowsSave extends ConsumerWidget {

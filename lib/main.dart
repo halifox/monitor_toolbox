@@ -118,7 +118,8 @@ class HomePage extends HookConsumerWidget {
         continue;
       }
       if (physicalHandles.isEmpty) continue;
-      final edid = ref.watch(monitorEdidProvider(logical)).value;
+      final edidState = ref.watch(monitorEdidProvider(logical));
+      final edid = edidState.value;
       final String name;
       if (edid != null) {
         name = edid.displayName ?? edid.manufacturerName;
@@ -137,6 +138,8 @@ class HomePage extends HookConsumerWidget {
           name: name,
           subtitle: [
             '#${entries.length + 1}',
+            if (edid == null)
+              edidState.isLoading ? 'EDID…' : t('EDID 未匹配', 'EDID unavailable'),
             if (edid != null) edid.productCode,
             if (edid != null) edid.serialNumber,
           ].join(' · '),
@@ -229,218 +232,273 @@ class HomePage extends HookConsumerWidget {
                     ): () =>
                         selectedSection.value = i * 10,
               },
-              child: Stack(
-                key: ValueKey(generation.value),
-                children: [
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: listWidth,
-                    child: Visibility(
-                      visible: wide || !showDetail,
-                      maintainState: true,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              l10n.monitorListTitle,
-                              style: typography.subtitle,
-                            ),
-                            const SizedBox(height: 8),
-                            Expanded(
-                              child: Focus(
-                                focusNode: listFocus,
-                                child: ListView(
-                                  key: const ValueKey('monitor-list'),
-                                  children: [
-                                    for (final entry in entries)
-                                      ListTile.selectable(
-                                        key: ValueKey(
-                                          'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
-                                        ),
-                                        leading: const Icon(FluentIcons.screen),
-                                        title: Text(
-                                          entry.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        subtitle: Text(
-                                          entry.subtitle,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        selected:
-                                            selected.id == entry.id &&
-                                            showDetail,
-                                        onPressed: () {
-                                          selectedId.value = entry.id;
-                                          narrowDetail.value = true;
-                                        },
-                                      ),
-                                  ],
-                                ),
+              child: Focus(
+                autofocus: true,
+                child: Stack(
+                  key: ValueKey(generation.value),
+                  children: [
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: listWidth,
+                      child: Visibility(
+                        visible: wide || !showDetail,
+                        maintainState: true,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                l10n.monitorListTitle,
+                                style: typography.subtitle,
                               ),
-                            ),
-                            scanButton,
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: wide ? listWidth : 0,
-                    top: 0,
-                    bottom: 0,
-                    right: 0,
-                    child: Visibility(
-                      visible: showDetail,
-                      maintainState: true,
-                      child: (selectedEntry != null || showDetail)
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    12,
-                                    16,
-                                    8,
-                                  ),
-                                  child: Row(
+                              const SizedBox(height: 8),
+                              Expanded(
+                                child: Focus(
+                                  focusNode: listFocus,
+                                  child: ListView(
+                                    key: const ValueKey('monitor-list'),
                                     children: [
-                                      if (!wide)
-                                        Padding(
-                                          padding:
-                                              const EdgeInsetsDirectional.only(
-                                                end: 8,
-                                              ),
-                                          child: Tooltip(
-                                            message: FluentLocalizations.of(
-                                              context,
-                                            ).backButtonTooltip,
-                                            child: IconButton(
-                                              key: const ValueKey(
-                                                'monitor-back',
-                                              ),
-                                              icon: const Icon(
-                                                FluentIcons.back,
-                                              ),
-                                              onPressed: () =>
-                                                  narrowDetail.value = false,
-                                            ),
+                                      for (final entry in entries)
+                                        ListTile.selectable(
+                                          key: ValueKey(
+                                            'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
                                           ),
-                                        ),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              selected.name,
-                                              style: typography.title,
-                                            ),
-                                            Text(
-                                              selected.subtitle,
-                                              style: typography.caption,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (device != null) ...[
-                                        Tooltip(
-                                          message: t(
-                                            '识别显示器',
-                                            'Identify display',
+                                          leading: const Icon(
+                                            FluentIcons.screen,
                                           ),
-                                          child: IconButton(
-                                            icon: const Icon(
-                                              FluentIcons.screen,
-                                            ),
-                                            onPressed: () async {
-                                              final state = ref.read(
-                                                statusProvider(device).notifier,
-                                              );
-                                              final shared =
-                                                  entries
-                                                      .where(
-                                                        (e) =>
-                                                            e.id.logical ==
-                                                            selected.id.logical,
-                                                      )
-                                                      .length >
-                                                  1;
-                                              final label = shared
-                                                  ? t(
-                                                      '仅能识别逻辑屏幕',
-                                                      'Logical display only',
-                                                    )
-                                                  : '${selected.subtitle.split(" · ").first}  ${selected.name}';
-                                              state.state = label;
-                                              try {
-                                                await const MethodChannel(
-                                                  'monitor_toolbox/identity',
-                                                ).invokeMethod<void>(
-                                                  'identify',
-                                                  [selected.id.logical, label],
-                                                );
-                                              } catch (e) {
-                                                if (state.mounted) {
-                                                  state.state = e.toString();
-                                                }
-                                              }
-                                            },
+                                          title: Text(
+                                            entry.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
-                                        ),
-                                        Tooltip(
-                                          message: t('刷新 · F5', 'Refresh · F5'),
-                                          child: IconButton(
-                                            icon: const Icon(
-                                              FluentIcons.refresh,
-                                            ),
-                                            onPressed: refresh,
+                                          subtitle: Text(
+                                            entry.subtitle,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
+                                          selected:
+                                              selected.id == entry.id &&
+                                              showDetail,
+                                          onPressed: () {
+                                            selectedId.value = entry.id;
+                                            narrowDetail.value = true;
+                                          },
                                         ),
-                                      ],
                                     ],
                                   ),
                                 ),
-                                Expanded(
-                                  key: ValueKey(selected.id),
-                                  child: selected.id.physical == null
-                                      ? Center(child: Text(l10n.unavailable))
-                                      : Target(
-                                          '${selected.name} · ${selected.subtitle}',
-                                          child: MonitorPage(
-                                            selected.id.physical!,
-                                            selected.id.logical,
-                                            pageFocus: pageFocus,
-                                            bodyFocus: bodyFocus,
-                                            initialSection:
-                                                selectedSection.value,
-                                            onSectionChanged: (index) =>
-                                                selectedSection.value = index,
-                                          ),
-                                        ),
-                                ),
-                              ],
-                            )
-                          : const SizedBox.shrink(),
+                              ),
+                              scanButton,
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  if (wide)
                     Positioned(
-                      left: listWidth,
+                      left: wide ? listWidth : 0,
                       top: 0,
                       bottom: 0,
-                      child: const Divider(direction: Axis.vertical),
+                      right: 0,
+                      child: Visibility(
+                        visible: showDetail,
+                        maintainState: true,
+                        child: (selectedEntry != null || showDetail)
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _DeviceHeader(
+                                    entry: selected,
+                                    shared:
+                                        entries
+                                            .where(
+                                              (e) =>
+                                                  e.id.logical ==
+                                                  selected.id.logical,
+                                            )
+                                            .length >
+                                        1,
+                                    refresh: refresh,
+                                    back: wide
+                                        ? null
+                                        : () => narrowDetail.value = false,
+                                    go: (index) =>
+                                        selectedSection.value = index,
+                                  ),
+                                  Expanded(
+                                    key: ValueKey(selected.id),
+                                    child: selected.id.physical == null
+                                        ? Center(child: Text(l10n.unavailable))
+                                        : Target(
+                                            '${selected.name} · ${selected.subtitle}',
+                                            child: MonitorPage(
+                                              selected.id.physical!,
+                                              selected.id.logical,
+                                              pageFocus: pageFocus,
+                                              bodyFocus: bodyFocus,
+                                              initialSection:
+                                                  selectedSection.value,
+                                              onSectionChanged: (index) =>
+                                                  selectedSection.value = index,
+                                            ),
+                                          ),
+                                  ),
+                                ],
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                     ),
-                ],
+                    if (wide)
+                      Positioned(
+                        left: listWidth,
+                        top: 0,
+                        bottom: 0,
+                        child: const Divider(direction: Axis.vertical),
+                      ),
+                  ],
+                ),
               ),
             );
           },
+        );
+      },
+    );
+  }
+}
+
+class _DeviceHeader extends ConsumerWidget {
+  const _DeviceHeader({
+    required this.entry,
+    required this.shared,
+    required this.refresh,
+    required this.back,
+    required this.go,
+  });
+  final _MonitorEntry entry;
+  final bool shared;
+  final VoidCallback refresh;
+  final VoidCallback? back;
+  final ValueChanged<int> go;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tr;
+    final handle = entry.id.physical;
+    final caps = handle == null
+        ? null
+        : ref.watch(monitorCapabilitiesProvider(handle)).value;
+    final version = caps?.mccsVersion;
+    final subtitle = [
+      entry.subtitle,
+      if (version != null && version.isNotEmpty) 'MCCS $version',
+    ].join(' · ');
+    final target = '${entry.name} · $subtitle';
+    Future<void> identify() async {
+      if (handle == null) return;
+      final state = ref.read(statusProvider(handle).notifier);
+      final label = shared
+          ? t('仅能识别逻辑屏幕', 'Logical display only')
+          : '${entry.subtitle.split(" · ").first}  ${entry.name}';
+      state.state = label;
+      try {
+        await const MethodChannel('monitor_toolbox/identity')
+            .invokeMethod<void>('identify', [entry.id.logical, label]);
+      } catch (e) {
+        if (state.mounted) state.state = e.toString();
+      }
+    }
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        final compact = box.maxWidth < 510;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+          child: Row(
+            spacing: 6,
+            children: [
+              if (back != null)
+                Tooltip(
+                  message: FluentLocalizations.of(context).backButtonTooltip,
+                  child: IconButton(
+                    key: const ValueKey('monitor-back'),
+                    icon: const Icon(FluentIcons.back),
+                    onPressed: back,
+                  ),
+                ),
+              Expanded(
+                child: Tooltip(
+                  message: target,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: FluentTheme.of(context).typography.title,
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: compact ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: FluentTheme.of(context).typography.caption,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (handle != null) ...[
+                if (!compact)
+                  Button(onPressed: identify, child: Text(t('识别', 'Identify'))),
+                Tooltip(
+                  message: t('刷新 · F5', 'Refresh · F5'),
+                  child: IconButton(
+                    icon: const Icon(FluentIcons.refresh),
+                    onPressed: refresh,
+                  ),
+                ),
+                Tooltip(
+                  message: t('设备操作', 'Display actions'),
+                  child: DropDownButton(
+                    key: const ValueKey('display-actions'),
+                    trailing: const Icon(FluentIcons.more),
+                    items: [
+                      if (compact)
+                        MenuFlyoutItem(
+                          text: Text(t('识别显示器', 'Identify display')),
+                          onPressed: identify,
+                        ),
+                      MenuFlyoutItem(
+                        text: Text(t('复制设备标识', 'Copy display ID')),
+                        onPressed: () async {
+                          final state = ref.read(
+                            statusProvider(handle).notifier,
+                          );
+                          final ok = t('已复制设备标识', 'Display ID copied');
+                          await Clipboard.setData(ClipboardData(text: target));
+                          if (state.mounted) state.state = ok;
+                        },
+                      ),
+                      MenuFlyoutItem(
+                        text: Text(t('设备与电源设置', 'Device and power settings')),
+                        onPressed: () => go(21),
+                      ),
+                      MenuFlyoutItem(
+                        text: Text(t('存储与恢复', 'Save and restore')),
+                        onPressed: () => go(22),
+                      ),
+                      MenuFlyoutItem(
+                        text: Text(t('协议数据', 'Protocol data')),
+                        onPressed: () => go(31),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
         );
       },
     );

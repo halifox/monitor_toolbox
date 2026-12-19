@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -207,5 +208,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextBox>(code).controller!.text, '0x10');
     expect(tester.widget<TextBox>(value).controller!.text, isEmpty);
+  });
+
+  testWidgets('uses keyboard shortcuts and the device menu to reach tasks', (
+    tester,
+  ) async {
+    await showWorkspace(tester, 1280);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(code, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('display-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Device and power settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
   });
 }

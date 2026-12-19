@@ -17,10 +17,12 @@ class MonitorInformation extends HookConsumerWidget {
     this.logicalHandle, {
     super.key,
     this.protocol = false,
+    required this.searchFocus,
     required this.details,
     required this.onInspect,
   });
 
+  final FocusNode searchFocus;
   final Widget details;
   final ValueChanged<int> onInspect;
   final bool protocol;
@@ -36,7 +38,7 @@ class MonitorInformation extends HookConsumerWidget {
     final t = context.tr;
     final cap = capabilities.value;
     final query = useState('');
-    final focus = useFocusNode();
+    final focus = searchFocus;
     final access = useState<VcpAccess?>(null);
     final all = useState(false);
     final names = featureNames(l10n);

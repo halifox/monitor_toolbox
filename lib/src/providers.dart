@@ -37,6 +37,18 @@ final monitorIoProvider = Provider(
   ),
 );
 
+// A rescan can reuse a handle before Riverpod rebuilds a cached provider.
+// Capture the generation at submission, then check again inside the queue.
+class DisplaySession {
+  int _generation = 0;
+  void end() => _generation++;
+  bool Function() capture() {
+    final current = _generation;
+    return () => current == _generation;
+  }
+}
+
+final displaySessionProvider = Provider((_) => DisplaySession());
 final _monitorRequestQueuesProvider = Provider((_) => MonitorRequestQueues());
 
 /// A vendor backend can supply a raw transport for a verified physical handle.
@@ -133,7 +145,7 @@ bool canProbeVcp(int code, CapabilitiesInfo? capabilities) {
   return const {0x10, 0x12, 0x60, 0x62, 0xD6, 0xDF}.contains(code);
 }
 
-/// Returns true if a readable value was refreshed after the write.
+/// Native write failures throw. Successful submissions may still lack verification.
 enum WriteOutcome { confirmed, sent, mismatch, readFailed }
 
 typedef WriteResult = ({WriteOutcome outcome, int? actual, Object? error});
@@ -143,6 +155,7 @@ final writeVcpProvider = Provider((ref) {
   final io = ref.watch(monitorIoProvider);
   final queues = ref.watch(_monitorRequestQueuesProvider);
   return (int handle, int code, int value, {int? maximum}) async {
+    final active = ref.read(displaySessionProvider).capture();
     final capabilities = await _optionalCapabilities(
       ref.read(monitorCapabilitiesProvider(handle).future),
     );
@@ -166,8 +179,13 @@ final writeVcpProvider = Provider((ref) {
     }
 
     if (!ref.mounted) throw StateError('VCP write was disposed');
-    await queues.run(handle, () => io.write(handle, code, value));
-    if (!ref.mounted || code == 0x60 || code == 0xD6) return sent;
+    await queues.run(handle, () {
+      if (!active() || !ref.mounted) {
+        throw StateError('Display session ended');
+      }
+      return io.write(handle, code, value);
+    });
+    if (!active() || !ref.mounted || code == 0x60 || code == 0xD6) return sent;
 
     final affected = _vcpValuesAffectedByWrite(
       ref,
@@ -228,9 +246,15 @@ final diagnosticVcpProvider =
           if (access == VcpAccess.readOnly || access == VcpAccess.table) {
             throw UnsupportedError('VCP ${hex(code)} has no scalar write');
           }
+          final active = ref.read(displaySessionProvider).capture();
           RangeError.checkValueInInterval(value, 0, 0xFFFF, 'value');
-          await queues.run(handle, () => io.write(handle, code, value));
-          if (!ref.mounted || code == 0x60 || code == 0xD6) return;
+          await queues.run(handle, () {
+            if (!active() || !ref.mounted) {
+              throw StateError('Display session ended');
+            }
+            return io.write(handle, code, value);
+          });
+          if (!active() || !ref.mounted || code == 0x60 || code == 0xD6) return;
 
           for (final affected in _vcpValuesAffectedByWrite(
             ref,
@@ -283,9 +307,13 @@ Set<int> _activeVcpCodes(Ref ref, int handle) => ref.container
 final saveMonitorSettingsProvider = FutureProvider.autoDispose
     .family<void, int>((ref, handle) {
       final io = ref.watch(monitorIoProvider);
-      return ref
-          .watch(_monitorRequestQueuesProvider)
-          .run(handle, () => io.save(handle));
+      final active = ref.read(displaySessionProvider).capture();
+      return ref.watch(_monitorRequestQueuesProvider).run(handle, () {
+        if (!active() || !ref.mounted) {
+          throw StateError('Display session ended');
+        }
+        return io.save(handle);
+      });
     }, retry: (_, _) => null);
 
 final monitorEdidProvider = FutureProvider.family<EdidInfo?, int>(monitorEdid);

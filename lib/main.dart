@@ -57,6 +57,9 @@ class HomePage extends HookConsumerWidget {
       narrowDetail.value = false;
       selectedSection.value = 0;
       generation.value++;
+      // Stop queued mutations before letting Windows recycle physical handles.
+      ref.read(displaySessionProvider).end();
+      ref.invalidate(saveMonitorSettingsProvider);
       ref.invalidate(featureValueProvider);
       ref.invalidate(monitorCapabilitiesProvider);
       ref.invalidate(monitorTimingProvider);

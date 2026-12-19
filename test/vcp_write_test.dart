@@ -43,6 +43,18 @@ void main() {
     );
   });
 
+  test('invalidating the display session cancels pending writes', () async {
+    await container.read(monitorCapabilitiesProvider(1).future);
+    final pending = container.read(writeVcpProvider)(1, 0x10, 25);
+    final explicit = container.read(diagnosticVcpProvider).write(1, 0x10, 30);
+    container.read(displaySessionProvider).end();
+    await Future.wait([
+      expectLater(pending, throwsStateError),
+      expectLater(explicit, throwsStateError),
+    ]);
+    expect(calls, isEmpty);
+  });
+
   test(
     'write-only reset sends no preflight read and refreshes affected controls',
     () async {

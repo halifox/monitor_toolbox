@@ -120,7 +120,8 @@ class MonitorInformation extends HookConsumerWidget {
                 ),
                 DropdownButton<int>(
                   isExpanded: true,
-                        value: access.value?.index ?? -1,
+                  borderRadius: BorderRadius.circular(16),
+                  value: access.value?.index ?? -1,
                   items: [
                     DropdownMenuItem(
                       value: -1,
@@ -154,7 +155,9 @@ class MonitorInformation extends HookConsumerWidget {
                         ? t('已声明', 'Advertised')
                         : t('未声明', 'Not advertised');
                     return M3ECard(
-                                                                  child: Wrap(
+                      variant: M3ECardVariant.filled,
+                      padding: const EdgeInsets.all(16),
+                      child: Wrap(
                         spacing: 16,
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -216,10 +219,14 @@ class MonitorInformation extends HookConsumerWidget {
             ],
           ),
           M3ECard(
-                                    child: SignalSummary(logicalHandle, handle, details: true),
+            variant: M3ECardVariant.filled,
+            padding: const EdgeInsets.all(16),
+            child: SignalSummary(logicalHandle, handle, details: true),
           ),
           M3ECard(
-                                    child: IdentityRows({
+            variant: M3ECardVariant.filled,
+            padding: const EdgeInsets.all(16),
+            child: IdentityRows({
               'Win32': win32,
               'DDC model': cap?.model ?? '—',
               'EDID': info?.displayName ?? info?.manufacturerName ?? '—',
@@ -294,7 +301,8 @@ class _ProtocolText extends HookWidget {
     final l10n = AppLocalizations.of(context)!;
     final copied = useState<String?>(null);
     return Padding(
-            child: FieldLabel(
+      padding: const EdgeInsets.all(12),
+      child: FieldLabel(
         label: title,
         child: data.when(
           loading: () => const LinearProgressIndicator(),

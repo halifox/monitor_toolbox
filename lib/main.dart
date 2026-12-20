@@ -83,10 +83,11 @@ class HomePage extends HookConsumerWidget {
     );
     Widget empty(String title) => Center(
       child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
         child: Column(
           spacing: 16,
           children: [
-            const Icon(Icons.desktop_access_disabled_outlined),
+            const Icon(Icons.desktop_access_disabled_outlined, size: 56),
             Text(title, style: Theme.of(context).textTheme.headlineSmall),
             Text(
               t(
@@ -257,17 +258,22 @@ class HomePage extends HookConsumerWidget {
                       children: [
                         Expanded(
                           child: SizedBox(
+                            height: 76,
                             child: ListView(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
                               scrollDirection: Axis.horizontal,
                               children: [
                                 for (final entry in entries)
-                                  display(entry),
+                                  SizedBox(width: 244, child: display(entry)),
                               ],
                             ),
                           ),
                         ),
 
                         scanButton,
+                        const SizedBox(width: 16),
                       ],
                     ),
                   ),
@@ -317,12 +323,18 @@ class HomePage extends HookConsumerWidget {
                             Expanded(
                               child: ListView(
                                 key: const ValueKey('monitor-list'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
                                 children: [
                                   for (final entry in entries) display(entry),
                                 ],
                               ),
                             ),
-                            scanButton,
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: scanButton,
+                            ),
                           ],
                         ),
                       )

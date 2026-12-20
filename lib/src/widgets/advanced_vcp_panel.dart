@@ -140,7 +140,9 @@ class AdvancedVcpPanel extends HookConsumerWidget {
       title: l10n.advancedVcp,
       initiallyExpanded: initiallyExpanded,
       children: [
-        Column(
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
@@ -163,6 +165,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                         decoration: InputDecoration(hintText: '0x10'),
                         enabled: !busy.value,
                       ),
+                    ),
                   ),
                   SizedBox(
                     width: 188,
@@ -175,6 +178,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                         decoration: InputDecoration(hintText: '50 / 0x32'),
                         enabled: !busy.value,
                       ),
+                    ),
                   ),
                 ],
               ),

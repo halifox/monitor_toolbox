@@ -899,7 +899,9 @@ class MonitorControls extends ConsumerWidget {
         );
         children.add(
           M3ECard(
-                                    key: ValueKey(group),
+            variant: M3ECardVariant.filled,
+            padding: const EdgeInsets.all(16),
+            key: ValueKey(group),
             child: Column(children: rows),
           ),
         );
@@ -967,7 +969,9 @@ class _FactoryRestore extends HookConsumerWidget {
         .toList()
         .contains(true);
     return M3ECard(
-                  child: Column(
+      variant: M3ECardVariant.filled,
+      padding: const EdgeInsets.all(16),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
@@ -986,7 +990,8 @@ class _FactoryRestore extends HookConsumerWidget {
             children: [
               DropdownButton<int>(
                 isExpanded: true,
-                    value: code,
+                borderRadius: BorderRadius.circular(16),
+                value: code,
                 items: [
                   for (final e in paths.entries)
                     DropdownMenuItem(

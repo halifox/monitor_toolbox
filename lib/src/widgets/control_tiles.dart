@@ -374,7 +374,6 @@ class SiderListTile extends HookConsumerWidget {
               },
               child: M3EFocusRing(
                 focused: focused.value,
-                radius: BorderRadius.circular(16),
                 child: Listener(
                   onPointerDown: (event) {
                     if (!enabled ||
@@ -512,7 +511,6 @@ class ComboBoxListTile extends HookConsumerWidget {
             ),
           DropdownButton<int>(
             isExpanded: true,
-            borderRadius: BorderRadius.circular(16),
             hint: Text(l10n.unavailable),
             value: staged.value ?? current,
             onChanged: canWrite

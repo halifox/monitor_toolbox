@@ -120,8 +120,7 @@ class MonitorInformation extends HookConsumerWidget {
                 ),
                 DropdownButton<int>(
                   isExpanded: true,
-                  borderRadius: BorderRadius.circular(16),
-                  value: access.value?.index ?? -1,
+                        value: access.value?.index ?? -1,
                   items: [
                     DropdownMenuItem(
                       value: -1,

@@ -986,8 +986,7 @@ class _FactoryRestore extends HookConsumerWidget {
             children: [
               DropdownButton<int>(
                 isExpanded: true,
-                borderRadius: BorderRadius.circular(16),
-                value: code,
+                    value: code,
                 items: [
                   for (final e in paths.entries)
                     DropdownMenuItem(

@@ -146,7 +146,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(920, 720));
       await tester.pumpAndSettle();
       expect(displayTwo, findsOneWidget);
-      expect(tester.widget<ListTile>(displayTwo).selected, isTrue);
+      expect(tester.widget<M3EListItem>(displayTwo).selected, isTrue);
       expect(tester.widget<TextField>(code).controller!.text, '0xE1');
       expect(tester.widget<TextField>(value).controller!.text, '0x32');
       expect(tester.takeException(), isNull);

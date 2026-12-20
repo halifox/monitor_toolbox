@@ -213,28 +213,16 @@ class HomePage extends HookConsumerWidget {
               narrowDetail.value = true;
             }
 
-            Widget display(_MonitorEntry entry) => ListTile(
+            Widget display(_MonitorEntry entry) => M3EListItem(
               key: ValueKey(
                 'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
               ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              selectedTileColor: Theme.of(context)
-                  .colorScheme
-                  .secondaryContainer,
-              selected: selected.id == entry.id && showDetail,
+              headline: entry.id.physical == null
+                  ? l10n.unavailable
+                  : entry.name,
+              supportingText: null,
               leading: const Icon(Icons.desktop_windows_outlined),
-              title: Text(
-                entry.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                entry.subtitle,
-                maxLines: wide ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+              selected: selected.id == entry.id && showDetail,
               onTap: () => choose(entry),
             );
 

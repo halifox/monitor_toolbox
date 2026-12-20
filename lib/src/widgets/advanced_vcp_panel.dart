@@ -140,8 +140,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
       title: l10n.advancedVcp,
       initiallyExpanded: initiallyExpanded,
       children: [
-        Padding(
-                    child: Column(
+        Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
@@ -162,7 +161,6 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                         decoration: InputDecoration(hintText: '0x10'),
                         enabled: !busy.value,
                       ),
-                    ),
                   ),
                   FieldLabel(
                       label: l10n.advancedVcpValue,
@@ -173,7 +171,6 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                         decoration: InputDecoration(hintText: '50 / 0x32'),
                         enabled: !busy.value,
                       ),
-                    ),
                   ),
                 ],
               ),

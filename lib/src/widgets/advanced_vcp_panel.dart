@@ -142,11 +142,9 @@ class AdvancedVcpPanel extends HookConsumerWidget {
       children: [
         Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
             children: [
               Text(l10n.advancedVcpDescription),
               Wrap(
-                spacing: 12,
                 runSpacing: 8,
                 children: [
                   FieldLabel(
@@ -175,7 +173,6 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                 ],
               ),
               Wrap(
-                spacing: 8,
                 runSpacing: 8,
                 children: [
                   M3EButton.filled(

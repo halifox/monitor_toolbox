@@ -154,13 +154,11 @@ class SignalSummary extends ConsumerWidget {
     final mode = ref.watch(displayModeProvider(logical)).value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 6,
       children: [
         if (mode != null) ...[
           Text(context.tr('Windows 当前显示模式', 'Windows current mode')),
           Text(
             '${mode.width} × ${mode.height} · ${mode.hz > 1 ? mode.hz : "—"} Hz',
-            style: Theme.of(context).textTheme.headlineSmall,
           ),
         ],
         if (details || mode == null) ...[
@@ -212,14 +210,11 @@ class _ControlRow extends StatelessWidget {
         final stacked = constraints.maxWidth < 480;
         final label = Text(
           title,
-          style: Theme.of(context).textTheme.titleSmall,
         );
         return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
           child: stacked
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 8,
                   children: [label, control],
                 )
               : Row(
@@ -264,7 +259,7 @@ class StaticTextListTile<T extends Object> extends StatelessWidget {
               ),
         error: (error, _) => Text(l10n.unavailable),
         loading: () =>
-            const SizedBox(width: 140, child: LinearProgressIndicator()),
+            const LinearProgressIndicator(),
       ),
     );
   }
@@ -330,7 +325,6 @@ class SiderListTile extends HookConsumerWidget {
     return _ControlRow(
       title: title,
       control: Row(
-        spacing: 6,
         children: [
           Expanded(
             child: Focus(
@@ -502,7 +496,6 @@ class ComboBoxListTile extends HookConsumerWidget {
     return _ControlRow(
       title: title,
       control: Wrap(
-        spacing: 6,
         runSpacing: 4,
         children: [
           if (risky)
@@ -600,7 +593,6 @@ class NumericListTile extends HookConsumerWidget {
     return _ControlRow(
       title: title,
       control: Wrap(
-        spacing: 8,
         runSpacing: 4,
         children: <Widget>[
           TextField(controller: controller),
@@ -670,7 +662,6 @@ class ActionListTile extends HookConsumerWidget {
     return _ControlRow(
       title: title,
       control: Wrap(
-        spacing: 8,
         runSpacing: 4,
         children: <Widget>[
           if (code == 0x8D)
@@ -731,7 +722,7 @@ class TextListTile extends HookConsumerWidget {
         data: (data) => Text(transform(data)),
         error: (error, _) => Text(l10n.unavailable),
         loading: () =>
-            const SizedBox(width: 140, child: LinearProgressIndicator()),
+            const LinearProgressIndicator(),
       ),
     );
   }

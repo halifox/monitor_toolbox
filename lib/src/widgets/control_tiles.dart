@@ -406,7 +406,6 @@ class SiderListTile extends HookConsumerWidget {
                     });
                   },
                   child: M3ESlider(
-                    size: M3ESliderSize.s,
                     enabled: enabled,
                     semanticLabel: title,
                     label: value.toStringAsFixed(0),
@@ -419,9 +418,7 @@ class SiderListTile extends HookConsumerWidget {
               ),
             ),
           ),
-          SizedBox(
-            width: 72,
-            child: CallbackShortcuts(
+          CallbackShortcuts(
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.escape): () {
                   editor.text = '$reading';
@@ -608,7 +605,7 @@ class NumericListTile extends HookConsumerWidget {
         spacing: 8,
         runSpacing: 4,
         children: <Widget>[
-          SizedBox(width: 130, child: TextField(controller: controller)),
+          TextField(controller: controller),
           M3EButton.filled(
             onPressed: canWrite
                 ? () async {

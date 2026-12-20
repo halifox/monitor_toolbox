@@ -150,9 +150,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                 spacing: 12,
                 runSpacing: 8,
                 children: [
-                  SizedBox(
-                    width: 156,
-                    child: FieldLabel(
+                  FieldLabel(
                       label: l10n.advancedVcpCode,
                       child: TextField(
                         key: const ValueKey('advanced-vcp-code'),
@@ -166,9 +164,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                       ),
                     ),
                   ),
-                  SizedBox(
-                    width: 188,
-                    child: FieldLabel(
+                  FieldLabel(
                       label: l10n.advancedVcpValue,
                       child: TextField(
                         key: const ValueKey('advanced-vcp-value'),

@@ -449,6 +449,7 @@ class SiderListTile extends HookConsumerWidget {
                 },
               ),
             ),
+          ),
           Text(' / $maximum'),
         ],
       ),

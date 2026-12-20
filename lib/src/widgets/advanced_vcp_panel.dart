@@ -141,8 +141,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
       initiallyExpanded: initiallyExpanded,
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
+                    child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [

@@ -155,9 +155,7 @@ class MonitorInformation extends HookConsumerWidget {
                         ? t('已声明', 'Advertised')
                         : t('未声明', 'Not advertised');
                     return M3ECard(
-                      variant: M3ECardVariant.filled,
-                      padding: const EdgeInsets.all(16),
-                      child: Wrap(
+                                                                  child: Wrap(
                         spacing: 16,
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -219,14 +217,10 @@ class MonitorInformation extends HookConsumerWidget {
             ],
           ),
           M3ECard(
-            variant: M3ECardVariant.filled,
-            padding: const EdgeInsets.all(16),
-            child: SignalSummary(logicalHandle, handle, details: true),
+                                    child: SignalSummary(logicalHandle, handle, details: true),
           ),
           M3ECard(
-            variant: M3ECardVariant.filled,
-            padding: const EdgeInsets.all(16),
-            child: IdentityRows({
+                                    child: IdentityRows({
               'Win32': win32,
               'DDC model': cap?.model ?? '—',
               'EDID': info?.displayName ?? info?.manufacturerName ?? '—',
@@ -301,8 +295,7 @@ class _ProtocolText extends HookWidget {
     final l10n = AppLocalizations.of(context)!;
     final copied = useState<String?>(null);
     return Padding(
-      padding: const EdgeInsets.all(12),
-      child: FieldLabel(
+            child: FieldLabel(
         label: title,
         child: data.when(
           loading: () => const LinearProgressIndicator(),

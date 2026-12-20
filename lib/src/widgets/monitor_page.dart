@@ -109,18 +109,14 @@ class MonitorPage extends HookConsumerWidget {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             M3ECard(
-              variant: M3ECardVariant.filled,
-              padding: const EdgeInsets.all(16),
-              child: SignalSummary(logicalHandle, handle),
+                                          child: SignalSummary(logicalHandle, handle),
             ),
             Text(
               t('设备身份', 'Identity'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             M3ECard(
-              variant: M3ECardVariant.filled,
-              padding: const EdgeInsets.all(16),
-              child: IdentityRows({
+                                          child: IdentityRows({
                 'EDID':
                     ref
                         .watch(monitorEdidProvider(logicalHandle))
@@ -189,7 +185,6 @@ class MonitorPage extends HookConsumerWidget {
         builder: (context, size) {
           final compact = size.maxWidth < 600;
           final extended = size.maxWidth >= 1200;
-          final scheme = Theme.of(context).colorScheme;
           const icons = [
             Icons.dashboard_outlined,
             Icons.tune,
@@ -224,24 +219,12 @@ class MonitorPage extends HookConsumerWidget {
                     type: extended
                         ? M3ENavigationRailType.alwaysExpand
                         : M3ENavigationRailType.alwaysCollapse,
-                    expandedWidth: 224,
                     selectedIndex: page,
                     onDestinationSelected: go,
                     sections: [
                       M3ENavigationRailSection(
                         header: extended
-                            ? Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  24,
-                                  24,
-                                  8,
-                                  20,
-                                ),
-                                child: Text(
-                                  'Monitor Toolbox',
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                              )
+                            ? const Text('Monitor Toolbox')
                             : null,
                         destinations: [
                           for (int i = 0; i < labels.length; i++)
@@ -256,11 +239,7 @@ class MonitorPage extends HookConsumerWidget {
                     ],
                   ),
           );
-          final panel = Material(
-            color: scheme.surfaceContainerLowest,
-            clipBehavior: Clip.antiAlias,
-            borderRadius: BorderRadius.circular(compact ? 20 : 28),
-            child: Column(
+          final panel = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (page != 0)
@@ -279,7 +258,6 @@ class MonitorPage extends HookConsumerWidget {
                     focusNode: bodyFocus,
                     child: SingleChildScrollView(
                       key: PageStorageKey((handle, initialSection)),
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: 12,
@@ -353,17 +331,13 @@ class MonitorPage extends HookConsumerWidget {
                     ),
                   ),
               ],
-            ),
-          );
+            );
           final workspace = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               toolbar,
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.all(compact ? 8 : 16),
-                  child: panel,
-                ),
+                child: panel,
               ),
             ],
           );

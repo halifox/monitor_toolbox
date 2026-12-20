@@ -899,9 +899,7 @@ class MonitorControls extends ConsumerWidget {
         );
         children.add(
           M3ECard(
-            variant: M3ECardVariant.filled,
-            padding: const EdgeInsets.all(16),
-            key: ValueKey(group),
+                                    key: ValueKey(group),
             child: Column(children: rows),
           ),
         );
@@ -969,9 +967,7 @@ class _FactoryRestore extends HookConsumerWidget {
         .toList()
         .contains(true);
     return M3ECard(
-      variant: M3ECardVariant.filled,
-      padding: const EdgeInsets.all(16),
-      child: Column(
+                  child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [

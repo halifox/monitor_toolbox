@@ -61,11 +61,13 @@ class MonitorInformation extends HookConsumerWidget {
         },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
           children: [
             Text(
               'DDC/CI    Model  ${cap?.model ?? "—"}    Type  ${cap?.type ?? "—"}    MCCS  ${cap?.mccsVersion ?? "—"}\nCommands   ${list(cap?.commands)}',
             ),
             Wrap(
+              spacing: 8,
               runSpacing: 8,
               children: [
                 M3EButton.tonal(
@@ -97,6 +99,7 @@ class MonitorInformation extends HookConsumerWidget {
             ),
             Text(
               l10n.controlCodesSupported,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             TextField(
               focusNode: focus,
@@ -107,6 +110,7 @@ class MonitorInformation extends HookConsumerWidget {
               onChanged: (v) => query.value = v.trim().toLowerCase(),
             ),
             Wrap(
+              spacing: 10,
               runSpacing: 6,
               children: [
                 FilterChip(
@@ -151,6 +155,7 @@ class MonitorInformation extends HookConsumerWidget {
                         : t('未声明', 'Not advertised');
                     return M3ECard(
                                                                   child: Wrap(
+                        spacing: 16,
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
@@ -185,8 +190,10 @@ class MonitorInformation extends HookConsumerWidget {
     return Pair(
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
         children: [
           Wrap(
+            spacing: 8,
             runSpacing: 6,
             children: [
               M3EButton.tonal(
@@ -298,6 +305,7 @@ class _ProtocolText extends HookWidget {
             }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
               children: [
                 Text(value),
                 M3EButton.tonal(

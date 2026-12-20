@@ -41,10 +41,12 @@ class Pair extends StatelessWidget {
     builder: (_, box) => box.maxWidth < 790
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
             children: [first, second],
           )
         : Row(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 16,
             children: [
               Expanded(flex: 3, child: first),
               Expanded(flex: 2, child: second),
@@ -121,8 +123,9 @@ class FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 6,
     children: [
-      Text(label),
+      Text(label, style: Theme.of(context).textTheme.labelLarge),
       child,
     ],
   );
@@ -135,6 +138,7 @@ class IdentityRows extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Column(
+      spacing: 12,
       children: [
         for (final field in fields.entries)
           Row(

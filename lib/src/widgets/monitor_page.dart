@@ -102,15 +102,18 @@ class MonitorPage extends HookConsumerWidget {
         controls,
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
           children: [
             Text(
               t('当前信号', 'Current signal'),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             M3ECard(
                                           child: SignalSummary(logicalHandle, handle),
             ),
             Text(
               t('设备身份', 'Identity'),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             M3ECard(
                                           child: IdentityRows({
@@ -125,6 +128,7 @@ class MonitorPage extends HookConsumerWidget {
               }),
             ),
             Wrap(
+              spacing: 8,
               runSpacing: 8,
               children: [
                 M3EButton.tonal(
@@ -256,6 +260,7 @@ class MonitorPage extends HookConsumerWidget {
                       key: PageStorageKey((handle, initialSection)),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 12,
                         children: [
                           if (caps.hasError ||
                               caps.value?.vcpCodes.isEmpty == true)
@@ -371,6 +376,7 @@ class _WindowsSave extends ConsumerWidget {
       title: Text(t('其他保存方式', 'Other save methods')),
       children: [
         Wrap(
+          spacing: 12,
           children: [
             const Text('Windows · SaveCurrentSettings'),
             M3EButton.tonal(

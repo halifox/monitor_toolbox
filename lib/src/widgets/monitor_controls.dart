@@ -895,7 +895,7 @@ class MonitorControls extends ConsumerWidget {
         );
       } else {
         children.add(
-          Text(title),
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
         );
         children.add(
           M3ECard(
@@ -907,6 +907,7 @@ class MonitorControls extends ConsumerWidget {
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
       children: [
         ...children,
         if (children.isEmpty)
@@ -933,13 +934,16 @@ class _FeatureRow extends ConsumerWidget {
       children: [
         if (code >= 0xB7 && code <= 0xBE)
           Padding(
+            padding: const EdgeInsets.only(left: 14, top: 6),
             child: Text(
               'VCP 0x${hex(code)}',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
         child,
         if (feedback.isNotEmpty)
           Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
             child: Text(feedback),
           ),
       ],
@@ -965,9 +969,11 @@ class _FactoryRestore extends HookConsumerWidget {
     return M3ECard(
                   child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
         children: [
           Text(
             l.restoreFactoryDefaults,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
           Text(
             context.tr(
@@ -976,6 +982,7 @@ class _FactoryRestore extends HookConsumerWidget {
             ),
           ),
           Wrap(
+            spacing: 8,
             children: [
               DropdownButton<int>(
                 isExpanded: true,

@@ -84,9 +84,10 @@ class HomePage extends HookConsumerWidget {
     Widget empty(String title) => Center(
       child: SingleChildScrollView(
         child: Column(
+          spacing: 16,
           children: [
             const Icon(Icons.desktop_access_disabled_outlined),
-            Text(title),
+            Text(title, style: Theme.of(context).textTheme.headlineSmall),
             Text(
               t(
                 '请检查连接和 Windows 显示设置。',
@@ -255,13 +256,15 @@ class HomePage extends HookConsumerWidget {
                       key: const ValueKey('monitor-list'),
                       children: [
                         Expanded(
-                          child: ListView(
+                          child: SizedBox(
+                            child: ListView(
                               scrollDirection: Axis.horizontal,
                               children: [
                                 for (final entry in entries)
                                   display(entry),
                               ],
                             ),
+                          ),
                         ),
 
                         scanButton,

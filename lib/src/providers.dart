@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ffi' as ffi;
 import 'dart:isolate';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -16,8 +17,111 @@ import 'api/edid_info.dart';
 import 'api/monitor_request_queue.dart';
 import 'api/monitor_edid.dart';
 import 'api/vcp_feature.dart';
+import 'backend/display_backend.dart' as backend;
+import 'backend/preview_backend.dart';
 
 final logicalMonitorsProvider = Provider<List<int>>(logicalMonitors);
+
+/// Unified backend entry point for new screens and domain services.
+/// Existing legacy providers remain available while migration is in progress.
+final displayBackendProvider = Provider<backend.DisplayBackend>((ref) {
+  if (Platform.isMacOS) {
+    final backend = MacPreviewDisplayBackend();
+    ref.onDispose(backend.dispose);
+    return backend;
+  }
+  return _WindowsDisplayBackend(ref);
+});
+
+class _WindowsDisplayBackend implements backend.DisplayBackend {
+  const _WindowsDisplayBackend(this.ref);
+  final Ref ref;
+
+  @override
+  backend.BackendKind get kind => backend.BackendKind.windows;
+
+  @override
+  Future<List<backend.DisplayDevice>> enumerateDevices() async {
+    final devices = <backend.DisplayDevice>[];
+    for (final logical in logicalMonitors(ref)) {
+      for (final physical in physicalMonitors(ref, logical)) {
+        final edid = await monitorEdid(ref, logical);
+        devices.add(
+          backend.DisplayDevice(
+            id: '${edid?.manufacturerCode ?? 'unknown'}-${edid?.productCode ?? logical}-$physical',
+            name: edid?.displayName ?? logicalMonitorName(ref, logical),
+            logicalHandle: logical,
+            physicalHandle: physical,
+            connection: backend.DisplayConnectionState.connected,
+            backend: backend.BackendKind.windows,
+            edid: edid,
+          ),
+        );
+      }
+    }
+    return devices;
+  }
+
+  @override
+  Future<CapabilitiesInfo> readCapabilities(backend.DisplayDevice device) => _readCapabilities(device.physicalHandle);
+
+  @override
+  Future<EdidInfo?> readEdid(backend.DisplayDevice device) async => monitorEdid(ref, device.logicalHandle);
+
+  @override
+  Future<VcpReadResult> readFeature(backend.DisplayDevice device, int code) => _readVcp(device.physicalHandle, code);
+
+  @override
+  Future<backend.DisplayOperationResult> writeFeature(
+    backend.DisplayDevice device,
+    int code,
+    int value, {
+    int? maximum,
+  }) async {
+    try {
+      await _writeVcp(device.physicalHandle, code, value);
+      final actual = await _readVcp(device.physicalHandle, code);
+      return backend.DisplayOperationResult(
+        status: actual.currentValue == value
+            ? backend.DisplayOperationStatus.confirmed
+            : backend.DisplayOperationStatus.sent,
+        message: actual.currentValue == value ? 'Value confirmed' : 'Sent, readback differs',
+        actualValue: actual.currentValue,
+      );
+    } catch (error) {
+      return backend.DisplayOperationResult(
+        status: backend.DisplayOperationStatus.failed,
+        message: 'Windows write failed',
+        error: error,
+      );
+    }
+  }
+
+  @override
+  Future<backend.MonitorTiming> readTiming(backend.DisplayDevice device) async => _readTiming(device.physicalHandle);
+
+  @override
+  Future<backend.DisplayMode?> readDisplayMode(backend.DisplayDevice device) async {
+    const channel = MethodChannel('monitor_toolbox/display_mode');
+    final values = await channel.invokeListMethod<int>('current', device.logicalHandle);
+    if (values == null || values.length != 3) return null;
+    return (width: values[0], height: values[1], hz: values[2]);
+  }
+
+  @override
+  Future<void> identify(backend.DisplayDevice device) async {
+    await const MethodChannel('monitor_toolbox/identity').invokeMethod<void>(
+      'identify',
+      [device.logicalHandle, device.displayName],
+    );
+  }
+
+  @override
+  Future<void> saveSettings(backend.DisplayDevice device) => _saveSettings(device.physicalHandle);
+
+  @override
+  Stream<List<backend.DisplayDevice>> watchDevices() => const Stream.empty();
+}
 
 final physicalMonitorsProvider = Provider.family<List<int>, int>(
   physicalMonitors,
@@ -29,13 +133,40 @@ final logicalMonitorNameProvider = Provider.family<String, int>(
 
 /// Native operations are replaceable so provider behavior can be tested without a display.
 final monitorIoProvider = Provider(
-  (_) => (
-    capabilities: _readCapabilities,
-    timing: _readTiming,
-    read: _readVcp,
-    write: _writeVcp,
-    save: _saveSettings,
+  (_) => Platform.isMacOS
+      ? _mockMonitorIo
+      : (
+          capabilities: _readCapabilities,
+          timing: _readTiming,
+          read: _readVcp,
+          write: _writeVcp,
+          save: _saveSettings,
+        ),
+);
+
+final _mockValues = <int, int>{
+  0x10: 70,
+  0x12: 80,
+  0x60: 15,
+  0x62: 45,
+  0x8D: 2,
+  0x14: 1,
+  0xD6: 1,
+};
+final _mockMonitorIo = (
+  capabilities: (int _) async => CapabilitiesInfo.parse(
+    '''(prot(monitor)type(LCD)model(MockView Pro)mccs_ver(2.2)cmds(01 02 03 10 12 14 60 62 8D B0 D6 DF)vcp( 10 12 14 60 62 8D D6 DF))''',
   ),
+  timing: (int _) async => (horizontalHz: 67, verticalHz: 60, status: 0),
+  read: (int _, int code) async => VcpReadResult(
+    currentValue: _mockValues[code] ?? 50,
+    maximumValue: code == 0x60 ? 31 : 100,
+    codeType: 0,
+  ),
+  write: (int _, int code, int value) async {
+    _mockValues[code] = value;
+  },
+  save: (int _) async {},
 );
 
 // A rescan can reuse a handle before Riverpod rebuilds a cached provider.
@@ -83,6 +214,11 @@ typedef DisplayMode = ({int width, int height, int hz});
 
 final displayModeProvider = FutureProvider.autoDispose
     .family<DisplayMode?, int>((ref, logical) async {
+      if (Platform.isMacOS) {
+        return logical == 1
+            ? (width: 2560, height: 1440, hz: 60)
+            : (width: 3840, height: 2160, hz: 60);
+      }
       const channel = MethodChannel('monitor_toolbox/display_mode');
       final values = await channel.invokeListMethod<int>('current', logical);
       if (values == null ||
@@ -345,6 +481,7 @@ final monitorEdidProvider = FutureProvider.family<EdidInfo?, int>(monitorEdid);
 ///
 /// 返回值: 逻辑监视器句柄（HMONITOR）列表
 List<int> logicalMonitors(Ref ref) {
+  if (Platform.isMacOS) return const [1, 2];
   debugPrint('[Provider] logicalMonitors: 开始枚举逻辑监视器');
   final List<int> localMonitors = [];
   final callable = ffi.NativeCallable<MonitorEnumProcNative>.isolateLocal((
@@ -394,6 +531,7 @@ List<int> logicalMonitors(Ref ref) {
 ///
 /// 异常: 如果获取失败则抛出 StateError
 List<int> physicalMonitors(Ref ref, int hMonitor) {
+  if (Platform.isMacOS) return [hMonitor * 10];
   debugPrint(
     '[Provider] physicalMonitors: 开始获取物理监视器, hMonitor=0x${hMonitor.toRadixString(16)}',
   );
@@ -476,6 +614,9 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
 ///
 /// 异常: 如果获取失败则抛出 StateError
 String logicalMonitorName(Ref ref, int hMonitor) {
+  if (Platform.isMacOS) {
+    return hMonitor == 1 ? 'MockView Pro 27' : 'MockView Studio 32';
+  }
   debugPrint(
     '[Provider] logicalMonitorName: 开始获取监视器名称, hMonitor=0x${hMonitor.toRadixString(16)}',
   );

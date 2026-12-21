@@ -106,9 +106,11 @@ ISCC.exe ./installer.iss
 
 ## 平台支持
 
-本项目仅支持 **Windows** 平台。
+Windows 是正式硬件控制平台。Windows backend 使用 Dxva2、Win32、SetupAPI、EDID 和 MethodChannel 实现真实显示器识别、DDC/CI 控制与显示模式读取。
 
-macOS 和 Linux 平台已有更成熟的显示器控制工具（如 macOS 的 MonitorControl、Linux 的 ddcutil 等），因此本项目专注于为 Windows 用户提供简洁易用的 DDC/CI 控制体验。
+macOS 用于 UI 预览和功能开发。macOS backend 使用模拟显示器、模拟 EDID、模拟 VCP 状态、模拟时序和模拟错误场景，不加载 Windows DLL，也不调用 Windows API。macOS 预览使用与 Windows 相同的数据模型、状态流转和页面入口。
+
+Linux 当前不在支持范围内。
 
 
 ## 许可证

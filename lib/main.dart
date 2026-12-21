@@ -8,6 +8,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/src/providers.dart';
 import 'package:monitor_toolbox/src/widgets/monitor_page.dart';
+import 'package:monitor_toolbox/src/widgets/toolbox_shell.dart';
 
 import 'l10n/app_localizations.dart';
 
@@ -30,7 +31,7 @@ class MonitorToolboxApp extends HookConsumerWidget {
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      home: const Scaffold(body: HomePage()),
+      home: const ToolboxShell(),
     );
   }
 }

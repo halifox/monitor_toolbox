@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/app_icon.png" 应用图标" width="128" />
+  <img src="assets/app_icon.png" alt="Monitor Toolbox 应用图标" width="128" />
 </p>
 
 # monitor_toolbox
@@ -26,32 +26,26 @@
 - 控件和高级诊断均遵循 MCCS 访问权限。只读、表格型和权限未知的功能无法通过标量接口写入。
 - 重新扫描会清空诊断草稿与会话记录，并取消尚未开始的旧会话写入。已经发送到硬件的操作无法撤销。
 
-## 旧版界面预览
+## 界面预览
 
-<div align="center">
-  <img src="./screenshots/1.webp" width="80%" />
-</div>
+![浅色主题下的显示器工作区，调节项、设备信息与诊断沿双列连续排列](screenshots/workspace.png)
+
+截图使用测试设备数据。实际显示的功能和数值取决于显示器的能力和读取结果。
 
 <details>
-<summary>查看更多界面截图</summary>
+<summary>查看开发者模式、设置和窄窗口布局</summary>
 
-<div align="center">
-  <img src="./screenshots/2.webp" width="80%" />
-  <br><br>
-  <img src="./screenshots/3.webp" width="80%" />
-  <br><br>
-  <img src="./screenshots/4.webp" width="80%" />
-  <br><br>
-  <img src="./screenshots/5.webp" width="80%" />
-  <br><br>
-  <img src="./screenshots/6.webp" width="80%" />
-  <br><br>
-  <img src="./screenshots/7.webp" width="80%" />
-  <br><br>
-  <img src="./screenshots/8.webp" width="80%" />
-  <br><br>
-  <img src="./screenshots/9.webp" width="80%" />
-</div>
+### 开发者模式
+
+![深色主题下的探测进度、VCP 代码和单项探测按钮](screenshots/developer.png)
+
+### 设置
+
+![显示器控制策略、主题色与语言设置](screenshots/settings.png)
+
+### 窄窗口
+
+![320 像素宽窗口中的单列调节页面](screenshots/compact.png)
 
 </details>
 
@@ -73,7 +67,7 @@
 
 ### 从源码构建
 
-Windows 构建需要 Visual Studio 的 C++ 桌面开发工具和创建符号链接的权限。Material 3 Expressive 引入了 `dynamic_color` 插件，Flutter 会在构建目录中为它创建链接。分发便携版时请保留整个 Release 目录，包括插件 DLL 和 data 文件夹。
+Windows 构建需要 Visual Studio 的 C++ 桌面开发工具。分发便携版时请保留整个 Release 目录，包括 DLL 和 data 文件夹。
 
 ```powershell
 # 克隆仓库
@@ -100,11 +94,11 @@ ISCC.exe ./installer.iss
 
 ## 技术栈
 
-- **UI 框架** - Flutter 3.50.1+ / Material UI 1.14+ / Material 3 Expressive 1.2.4+
+- **UI 框架** - Flutter 3.50.1+ / fluent_ui 4.18.2+
 - **状态管理** - Riverpod 3.5+ / Hooks Riverpod / Flutter Hooks
 - **原生交互** - Dart FFI 与 Windows MethodChannel（屏幕识别与当前显示模式）
 - **DDC/CI 通信** - Windows Dxva2.dll API
-- **字体** - 使用 Material 3 Expressive 排版，明暗主题跟随系统
+- **字体** - 使用 Fluent UI 排版和 Segoe UI，明暗主题可跟随系统
 
 ## 平台支持
 

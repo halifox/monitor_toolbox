@@ -1,0 +1,116 @@
+name: Build Windows x64
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+      - '[0-9]*'
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to build and upload assets for (leave empty for build only)
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Release tag to build and upload assets for
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Test and package Windows x64
+    runs-on: windows-2025
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get Flutter dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Analyze Dart code
+        run: dart analyze
+
+      - name: Run tests
+        run: flutter test --no-pub --reporter expanded
+
+      - name: Build Windows release
+        run: flutter build windows --release --no-pub
+
+      - name: Package portable ZIP and installer
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+        run: |
+          $versionLine = Select-String -Path pubspec.yaml -Pattern '^version:\s*(\d+\.\d+\.\d+(?:-[\w.-]+)?)(?:\+\d+)?\s*$'
+          if (!$versionLine) { throw 'Missing or invalid pubspec version' }
+          $version = $versionLine.Matches[0].Groups[1].Value
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cnotin @($version, "v$version")) {
+            throw "Tag $env:RELEASE_TAG does not match pubspec version $version"
+          }
+          $release = 'build\windows\x64\runner\Release'
+          foreach ($file in 'monitor_toolbox.exe', 'flutter_windows.dll', 'data\app.so') {
+            if (!(Test-Path "$release\$file")) { throw "Missing $file" }
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path "$release\*" -DestinationPath "dist\monitor_toolbox_Portable_v$version.zip" -Force
+          $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { throw 'Inno Setup installation failed' }
+          }
+          & $compiler "/DMyAppVersion=$version" '/Odist' installer.iss
+          if ($LASTEXITCODE -or !(Test-Path "dist\monitor_toolbox_Setup_v$version.exe")) {
+            throw 'Installer build failed'
+          }
+
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: monitor-toolbox-windows-x64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Publish GitHub Release
+    if: inputs.release_tag != '' || (github.event_name == 'push' && github.ref_type == 'tag')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows packages
+        uses: actions/download-artifact@v8
+        with:
+          name: monitor-toolbox-windows-x64
+          path: release
+
+      - name: Publish release with build artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release upload "$RELEASE_TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" release/* --generate-notes --verify-tag --repo "$GITHUB_REPOSITORY"
+          fi

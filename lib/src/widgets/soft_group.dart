@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 class SoftGroup extends HookWidget {
@@ -16,13 +16,19 @@ class SoftGroup extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final hasOpened = useState(initiallyExpanded);
-    return ExpansionTile(
-      title: Text(title),
+    return Expander(
+      header: Text(title),
       initiallyExpanded: initiallyExpanded,
-      onExpansionChanged: (expanded) {
+      onStateChanged: (expanded) {
         if (expanded) hasOpened.value = true;
       },
-      children: hasOpened.value ? _withDividers(children) : const [],
+      contentPadding: EdgeInsets.zero,
+      content: hasOpened.value
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _withDividers(children),
+            )
+          : const SizedBox.shrink(),
     );
   }
 }

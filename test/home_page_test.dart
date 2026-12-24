@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/main.dart';
@@ -80,7 +80,11 @@ void main() {
 
     await tester.binding.setSurfaceSize(const Size(840, 650));
     await tester.pumpAndSettle();
-    expect(list, findsOneWidget);
+    expect(find.byType(NavigationView), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('monitor-list-item-1-null')),
+      findsOneWidget,
+    );
     expect(back, findsNothing);
 
     await tester.binding.setSurfaceSize(const Size(839, 650));

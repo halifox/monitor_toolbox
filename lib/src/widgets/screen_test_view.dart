@@ -1,7 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/screen_test.dart';
+import 'workspace.dart';
 
 class ScreenTestView extends StatefulWidget {
   const ScreenTestView({super.key, this.initial = ScreenTestPattern.black});
@@ -18,28 +19,48 @@ class _ScreenTestViewState extends State<ScreenTestView> {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tr;
+    String patternName(ScreenTestDefinition item) => t(switch (item.pattern) {
+      ScreenTestPattern.black => '黑色',
+      ScreenTestPattern.white => '白色',
+      ScreenTestPattern.red => '红色',
+      ScreenTestPattern.green => '绿色',
+      ScreenTestPattern.blue => '蓝色',
+      ScreenTestPattern.grayscale => '灰阶',
+      ScreenTestPattern.gradient => '渐变',
+      ScreenTestPattern.checkerboard => '棋盘格',
+      ScreenTestPattern.pixelGrid => '像素网格',
+    }, item.label);
     final color = switch (pattern) {
       ScreenTestPattern.black => Colors.black,
       ScreenTestPattern.white => Colors.white,
-      ScreenTestPattern.red => Colors.red,
-      ScreenTestPattern.green => Colors.green,
-      ScreenTestPattern.blue => Colors.blue,
+      ScreenTestPattern.red => const Color(0xFFFF0000),
+      ScreenTestPattern.green => const Color(0xFF00FF00),
+      ScreenTestPattern.blue => const Color(0xFF0000FF),
       _ => null,
     };
-    return Scaffold(
-      appBar: fullscreen
+    return ScaffoldPage(
+      padding: EdgeInsets.zero,
+      header: fullscreen
           ? null
-          : AppBar(
-              title: const Text('Screen test'),
-              actions: [
-                IconButton(
-                  tooltip: 'Toggle full screen',
-                  onPressed: () => setState(() => fullscreen = !fullscreen),
-                  icon: const Icon(Icons.fullscreen),
+          : PageHeader(
+              leading: Tooltip(
+                message: t('返回', 'Back'),
+                child: IconButton(
+                  icon: const WindowsIcon(WindowsIcons.back),
+                  onPressed: () => Navigator.of(context).maybePop(),
                 ),
-              ],
+              ),
+              title: Text(t('屏幕测试', 'Screen test')),
+              commandBar: Tooltip(
+                message: t('全屏显示，按 Esc 退出', 'Full screen · Esc to exit'),
+                child: IconButton(
+                  onPressed: () => setState(() => fullscreen = !fullscreen),
+                  icon: const Icon(FluentIcons.full_screen),
+                ),
+              ),
             ),
-      body: Focus(
+      content: Focus(
         autofocus: true,
         onKeyEvent: (_, event) {
           if (event is! KeyDownEvent) return KeyEventResult.ignored;
@@ -84,10 +105,10 @@ class _ScreenTestViewState extends State<ScreenTestView> {
                       alignment: WrapAlignment.center,
                       children: [
                         for (final item in screenTests)
-                          TextButton(
+                          Button(
                             onPressed: () =>
                                 setState(() => pattern = item.pattern),
-                            child: Text(item.label),
+                            child: Text(patternName(item)),
                           ),
                       ],
                     ),

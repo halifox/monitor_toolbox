@@ -1,8 +1,6 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
-
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
@@ -34,10 +32,9 @@ void main() {
             save: (_) async {},
           )),
         ],
-        child: M3EMaterialApp(
-          data: M3EThemeData.light(),
+        child: FluentApp(
           localizationsDelegates: [AppLocalizations.delegate],
-          home: const Scaffold(body: AdvancedVcpPanel(42)),
+          home: const ScaffoldPage(content: AdvancedVcpPanel(42)),
         ),
       ),
     );
@@ -66,10 +63,10 @@ void main() {
     final container = ProviderScope.containerOf(tester.element(codeField));
     final settings = container.read(toolboxSettingsProvider.notifier);
     settings.update((s) => s.copyWith(autoReadAfterWrite: false));
-    final read = find.widgetWithText(M3EButton, 'Read');
-    final write = find.widgetWithText(M3EButton, 'Write');
+    final read = find.widgetWithText(FilledButton, 'Read');
+    final write = find.widgetWithText(Button, 'Write');
     bool enabled(Finder finder) =>
-        tester.widget<M3EButton>(finder).onPressed != null;
+        tester.widget<BaseButton>(finder).onPressed != null;
     Future<void> submit() async {
       await tester.ensureVisible(write);
       await tester.tap(write);
@@ -128,10 +125,10 @@ void main() {
       await tester.tap(find.text('Read'));
       await tester.pump();
       expect(requests, [(42, 0x10, null)]);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byType(ProgressBar), findsOneWidget);
       expect(
         tester
-            .widget<M3EButton>(find.widgetWithText(M3EButton, 'Write'))
+            .widget<BaseButton>(find.widgetWithText(Button, 'Write'))
             .onPressed,
         isNull,
       );
@@ -179,7 +176,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<M3EButton>(find.widgetWithText(M3EButton, 'Read'))
+          .widget<BaseButton>(find.widgetWithText(FilledButton, 'Read'))
           .onPressed,
       isNull,
     );
@@ -194,9 +191,7 @@ void main() {
     await tester.enterText(valueField, '-1');
     await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<M3EButton>(find.widgetWithText(M3EButton, 'Write'))
-          .onPressed,
+      tester.widget<BaseButton>(find.widgetWithText(Button, 'Write')).onPressed,
       isNull,
     );
     await tester.pumpAndSettle();

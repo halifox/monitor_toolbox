@@ -1,8 +1,6 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
-
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
@@ -14,10 +12,9 @@ void main() {
     overrides: [
       monitorTimingProvider.overrideWith((ref, handle) => readTiming(handle)),
     ],
-    child: M3EMaterialApp(
-      data: M3EThemeData.light(),
+    child: FluentApp(
       localizationsDelegates: [AppLocalizations.delegate],
-      home: Scaffold(body: CurrentTimingTile(42)),
+      home: ScaffoldPage(content: CurrentTimingTile(42)),
     ),
   );
 
@@ -32,7 +29,7 @@ void main() {
       }),
     );
     await tester.pump();
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(ProgressBar), findsOneWidget);
 
     pending.complete((horizontalHz: 67500, verticalHz: 60, status: 0x0A));
     await tester.pumpAndSettle();

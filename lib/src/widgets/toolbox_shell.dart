@@ -1,13 +1,12 @@
 import 'dart:async';
 
-import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
 
 import 'monitor_page.dart';
 import 'settings_page.dart';
 import 'workspace.dart';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -81,28 +80,24 @@ class ToolboxShell extends HookConsumerWidget {
         channel.setMethodCallHandler(null);
       };
     }, const []);
-    final scanButton = M3EButton.tonal(
-      icon: const Icon(Icons.sync),
-      onPressed: scan,
-      label: Text(t('重新扫描显示器', 'Rescan displays')),
-      size: M3EButtonSize.xs,
-    );
+    final scanLabel = t('重新扫描显示器', 'Rescan displays');
+    final settingsLabel = t('设置', 'Settings');
     Widget empty(String title) => Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           spacing: 16,
           children: [
-            const Icon(Icons.desktop_access_disabled_outlined, size: 56),
-            Text(title, style: Theme.of(context).textTheme.headlineSmall),
+            const Icon(WindowsIcons.devices, size: 56),
+            Text(title, style: FluentTheme.of(context).typography.subtitle),
             Text(
               t(
                 '请检查连接和 Windows 显示设置。',
                 'Check the connection and Windows display settings.',
               ),
             ),
-            scanButton,
-            TextButton(
+            FilledButton(onPressed: scan, child: Text(scanLabel)),
+            HyperlinkButton(
               onPressed: () => settings.value = true,
               child: Text(t('设置', 'Settings')),
             ),
@@ -114,8 +109,8 @@ class ToolboxShell extends HookConsumerWidget {
     try {
       logicalMonitors = ref.watch(logicalMonitorsProvider);
     } catch (e) {
-      return Scaffold(
-        body: settings.value
+      return ScaffoldPage(
+        content: settings.value
             ? SettingsPage(back: () => settings.value = false)
             : empty('${t("枚举失败", "Enumeration failed")} · $e'),
       );
@@ -164,8 +159,8 @@ class ToolboxShell extends HookConsumerWidget {
     }
 
     if (entries.isEmpty) {
-      return Scaffold(
-        body: settings.value
+      return ScaffoldPage(
+        content: settings.value
             ? SettingsPage(back: () => settings.value = false)
             : empty(l10n.noMonitorsFound),
       );
@@ -212,80 +207,46 @@ class ToolboxShell extends HookConsumerWidget {
         }
 
         void open(Widget child) =>
-            Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => child));
-        final scheme = Theme.of(context).colorScheme;
-        final nav = Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            Navigator.of(context).push(FluentPageRoute(builder: (_) => child));
+        Widget deviceName(_MonitorEntry entry) => Text(
+          entry.id.physical == null ? l10n.unavailable : entry.name,
+          key: ValueKey(
+            'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
+          ),
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1,
+        );
+        String number(_MonitorEntry entry) => '#${entries.indexOf(entry) + 1}';
+        String description(_MonitorEntry entry) => [
+          number(entry),
+          if (entry.id.logical == logicalMonitors.first) t('主显示器', 'Primary'),
+        ].join(' · ');
+        final appTitle = Text(
+          'Monitor Toolbox',
+          style: FluentTheme.of(context).typography.bodyStrong,
+        );
+        Widget deviceList() => ScaffoldPage(
+          header: PageHeader(title: appTitle),
+          content: ListView(
+            key: const ValueKey('monitor-list'),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 4, 6, 14),
-                child: Row(
-                  spacing: 9,
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Icon(
-                          Icons.monitor,
-                          size: 18,
-                          color: scheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    Flexible(
-                      child: Text(
-                        'Monitor Toolbox',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                  ],
+              for (final entry in entries)
+                ListTile(
+                  leading: const WindowsIcon(WindowsIcons.pc1),
+                  title: deviceName(entry),
+                  subtitle: Text(description(entry)),
+                  onPressed: () => choose(entry),
                 ),
+              const Divider(),
+              ListTile(
+                leading: const WindowsIcon(WindowsIcons.sync),
+                title: Text(scanLabel),
+                onPressed: scan,
               ),
-              Expanded(
-                child: ListView(
-                  key: const ValueKey('monitor-list'),
-                  children: [
-                    for (final entry in entries)
-                      M3EListItem(
-                        key: ValueKey(
-                          'monitor-list-item-${entry.id.logical}-${entry.id.physical}',
-                        ),
-                        headline: entry.id.physical == null
-                            ? l10n.unavailable
-                            : entry.name,
-                        supportingText: entry.id.physical == null
-                            ? null
-                            : [
-                                entry.subtitle.split(' · ').first,
-                                if (entry.id.logical == logicalMonitors.first)
-                                  t('主显示器', 'Primary'),
-                              ].join(' · '),
-                        selected:
-                            !settings.value &&
-                            selected.id == entry.id &&
-                            showDetail,
-                        leading: const Icon(Icons.desktop_windows_outlined),
-                        onTap: () => choose(entry),
-                      ),
-                  ],
-                ),
-              ),
-              scanButton,
-              const SizedBox(height: 6),
-              M3EListItem(
-                headline: t('设置', 'Settings'),
-                leading: const Icon(Icons.settings_outlined),
-                selected: settings.value,
-                onTap: () => settings.value = true,
+              ListTile(
+                leading: const WindowsIcon(WindowsIcons.settings),
+                title: Text(settingsLabel),
+                onPressed: () => settings.value = true,
               ),
             ],
           ),
@@ -299,12 +260,12 @@ class ToolboxShell extends HookConsumerWidget {
           refresh: refresh,
           back: wide ? null : back,
           tools: [
-            PopupMenuItem(
-              onTap: () => open(const ScreenTestView()),
-              child: Text(t('屏幕测试', 'Screen tests')),
+            MenuFlyoutItem(
+              onPressed: () => open(const ScreenTestView()),
+              text: Text(t('屏幕测试', 'Screen tests')),
             ),
-            PopupMenuItem(
-              onTap: () {
+            MenuFlyoutItem(
+              onPressed: () {
                 if (!context.mounted || !active()) return;
                 final values = <int, int>{};
                 if (device != null) {
@@ -329,20 +290,20 @@ class ToolboxShell extends HookConsumerWidget {
                   }
                 }
                 open(
-                  Scaffold(
-                    appBar: AppBar(),
-                    body: Padding(
+                  ScaffoldPage(
+                    header: PageHeader(leading: backButton(context)),
+                    content: Padding(
                       padding: const EdgeInsets.all(20),
                       child: _ProfilesPage(selected.name, values),
                     ),
                   ),
                 );
               },
-              child: Text(t('配置文件', 'Profiles')),
+              text: Text(t('配置文件', 'Profiles')),
             ),
             if (device != null)
-              PopupMenuItem(
-                onTap: () {
+              MenuFlyoutItem(
+                onPressed: () {
                   if (!context.mounted || !active()) return;
                   final revision = diagnosticGeneration.value;
                   bool isCurrent() =>
@@ -358,75 +319,133 @@ class ToolboxShell extends HookConsumerWidget {
                   final diagnostic = DiagnosticRunner(backend)
                       .run(display, isCurrent: isCurrent);
                   open(
-                    Scaffold(
-                      appBar: AppBar(),
-                      body: Padding(
+                    ScaffoldPage(
+                      header: PageHeader(leading: backButton(context)),
+                      content: Padding(
                         padding: const EdgeInsets.all(20),
                         child: _DiagnosticPage(diagnostic: diagnostic),
                       ),
                     ),
                   );
                 },
-                child: Text(t('诊断报告', 'Diagnostic report')),
+                text: Text(t('诊断报告', 'Diagnostic report')),
               ),
           ],
         );
-        return Scaffold(
-          backgroundColor: scheme.surfaceContainerLow,
-          body: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.f5): showDetail
-                  ? refresh
-                  : scan,
-              if (!wide && showDetail)
-                const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true):
-                    back,
-              const SingleActivator(
-                LogicalKeyboardKey.comma,
-                control: true,
-              ): () =>
-                  settings.value = true,
-            },
-            child: Focus(
-              autofocus: !showDetail || settings.value,
-              child: Row(
-                children: [
-                  if (wide || !showDetail)
-                    SizedBox(
-                      width: wide ? 216 : constraints.maxWidth,
-                      child: nav,
-                    ),
-                  if (wide) const VerticalDivider(width: 1),
-                  if (showDetail)
-                    Expanded(
-                      child: Material(
-                        key: ValueKey(generation.value),
-                        color: scheme.surface,
-                        child: settings.value
-                            ? SettingsPage(back: wide ? null : back)
-                            : device == null
-                            ? Column(children: [header, Text(l10n.unavailable)])
-                            : Target(
-                                '${selected.name} · ${selected.subtitle}',
-                                key: ValueKey(selected.id),
-                                child: MonitorPage(
-                                  device,
-                                  selected.id.logical,
-                                  toolbar: header,
-                                  onRefresh: refresh,
-                                ),
-                              ),
+        final detail = KeyedSubtree(
+          key: ValueKey(generation.value),
+          child: settings.value
+              ? SettingsPage(back: wide ? null : back)
+              : device == null
+              ? Column(children: [header, Text(l10n.unavailable)])
+              : Target(
+                  '${selected.name} · ${selected.subtitle}',
+                  key: ValueKey(selected.id),
+                  child: MonitorPage(
+                    device,
+                    selected.id.logical,
+                    toolbar: header,
+                    onRefresh: refresh,
+                  ),
+                ),
+        );
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.f5): showDetail
+                ? refresh
+                : scan,
+            if (!wide && showDetail)
+              const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true):
+                  back,
+            const SingleActivator(
+              LogicalKeyboardKey.comma,
+              control: true,
+            ): () =>
+                settings.value = true,
+          },
+          child: Focus(
+            autofocus: !showDetail || settings.value,
+            child: wide
+                ? NavigationView(
+                    pane: NavigationPane(
+                      displayMode: PaneDisplayMode.expanded,
+                      size: const NavigationPaneSize(
+                        openWidth: 232,
+                        headerHeight: 56,
                       ),
+                      toggleButton: null,
+                      header: Padding(
+                        padding: const EdgeInsets.only(left: 16),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: appTitle,
+                        ),
+                      ),
+                      selected: settings.value
+                          ? entries.length
+                          : entries.indexOf(selected),
+                      onChanged: (index) {
+                        if (index == entries.length) {
+                          settings.value = true;
+                        } else {
+                          choose(entries[index]);
+                        }
+                      },
+                      items: [
+                        for (final entry in entries)
+                          PaneItem(
+                            icon: const WindowsIcon(WindowsIcons.pc1),
+                            title: deviceName(entry),
+                            tooltip: '${entry.name} · ${description(entry)}',
+                            trailing: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 82),
+                              child: Text(
+                                description(entry),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: FluentTheme.of(context)
+                                    .typography
+                                    .caption,
+                              ),
+                            ),
+                            body: entry.id == selected.id && !settings.value
+                                ? detail
+                                : const SizedBox.shrink(),
+                          ),
+                      ],
+                      footerItems: [
+                        PaneItemAction(
+                          icon: const WindowsIcon(WindowsIcons.sync),
+                          title: Text(scanLabel),
+                          onTap: scan,
+                        ),
+                        PaneItem(
+                          icon: const WindowsIcon(WindowsIcons.settings),
+                          title: Text(settingsLabel),
+                          body: settings.value
+                              ? detail
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
                     ),
-                ],
-              ),
-            ),
+                  )
+                : showDetail
+                ? detail
+                : deviceList(),
           ),
         );
       },
     );
   }
 }
+
+Widget backButton(BuildContext context) => Tooltip(
+  message: context.tr('返回', 'Back'),
+  child: IconButton(
+    icon: const WindowsIcon(WindowsIcons.back),
+    onPressed: () => Navigator.of(context).pop(),
+  ),
+);
 
 class _DeviceHeader extends ConsumerWidget {
   const _DeviceHeader({
@@ -442,7 +461,7 @@ class _DeviceHeader extends ConsumerWidget {
 
   final VoidCallback refresh;
   final VoidCallback? back;
-  final List<PopupMenuEntry<int>> tools;
+  final List<MenuFlyoutItemBase> tools;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -478,24 +497,28 @@ class _DeviceHeader extends ConsumerWidget {
       builder: (context, box) {
         final compact = box.maxWidth < 510;
         final minimal = box.maxWidth < 390;
-        final theme = Theme.of(context);
+        final theme = FluentTheme.of(context);
         return Container(
           constraints: const BoxConstraints(minHeight: 54),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             border: Border(
-              bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+              bottom: BorderSide(
+                color: theme.resources.dividerStrokeColorDefault,
+              ),
             ),
           ),
           child: Row(
             spacing: 4,
             children: [
               if (back != null)
-                IconButton(
-                  key: const ValueKey('monitor-back'),
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: back,
+                Tooltip(
+                  message: t('返回', 'Back'),
+                  child: IconButton(
+                    key: const ValueKey('monitor-back'),
+                    icon: const WindowsIcon(WindowsIcons.back),
+                    onPressed: back,
+                  ),
                 ),
               Expanded(
                 child: Tooltip(
@@ -510,7 +533,7 @@ class _DeviceHeader extends ConsumerWidget {
                           entry.name,
                           maxLines: compact ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleLarge,
+                          style: theme.typography.subtitle,
                         ),
                       ),
                       Text(
@@ -519,8 +542,8 @@ class _DeviceHeader extends ConsumerWidget {
                             : subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                        style: theme.typography.caption?.copyWith(
+                          color: theme.resources.textFillColorSecondary,
                         ),
                       ),
                     ],
@@ -529,38 +552,36 @@ class _DeviceHeader extends ConsumerWidget {
               ),
               if (handle != null) ...[
                 if (!compact)
-                  M3EButton.tonal(
-                    size: M3EButtonSize.xs,
-                    onPressed: identify,
-                    icon: const Icon(Icons.screen_search_desktop_outlined),
-                    label: Text(t('识别', 'Identify')),
-                  ),
+                  Button(onPressed: identify, child: Text(t('识别', 'Identify'))),
                 if (!minimal)
                   Tooltip(
                     message: t('刷新 · F5', 'Refresh · F5'),
                     child: IconButton(
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(WindowsIcons.refresh),
                       onPressed: refresh,
                     ),
                   ),
                 Tooltip(
                   message: t('设备操作', 'Display actions'),
-                  child: PopupMenuButton<int>(
+                  child: DropDownButton(
                     key: const ValueKey('display-actions'),
-                    icon: const Icon(Icons.more_horiz),
-                    itemBuilder: (_) => [
+                    buttonBuilder: (_, open) => IconButton(
+                      icon: const WindowsIcon(WindowsIcons.more),
+                      onPressed: open,
+                    ),
+                    items: [
                       if (minimal)
-                        PopupMenuItem<int>(
-                          onTap: refresh,
-                          child: Text(t('刷新 · F5', 'Refresh · F5')),
+                        MenuFlyoutItem(
+                          onPressed: refresh,
+                          text: Text(t('刷新 · F5', 'Refresh · F5')),
                         ),
                       if (compact)
-                        PopupMenuItem<int>(
-                          onTap: identify,
-                          child: Text(t('识别显示器', 'Identify display')),
+                        MenuFlyoutItem(
+                          onPressed: identify,
+                          text: Text(t('识别显示器', 'Identify display')),
                         ),
-                      PopupMenuItem<int>(
-                        onTap: () async {
+                      MenuFlyoutItem(
+                        onPressed: () async {
                           final state = ref.read(
                             statusProvider(handle).notifier,
                           );
@@ -568,7 +589,7 @@ class _DeviceHeader extends ConsumerWidget {
                           await Clipboard.setData(ClipboardData(text: target));
                           if (state.mounted) state.state = ok;
                         },
-                        child: Text(t('复制设备标识', 'Copy display ID')),
+                        text: Text(t('复制设备标识', 'Copy display ID')),
                       ),
                       ...tools,
                     ],
@@ -595,7 +616,7 @@ class _DiagnosticPage extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.hasError) return Text('${snapshot.error}');
           if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: ProgressRing());
           }
           final diagnostic = snapshot.data!;
           return Column(
@@ -603,17 +624,17 @@ class _DiagnosticPage extends StatelessWidget {
             children: [
               Text(
                 context.tr('诊断报告', 'Diagnostics'),
-                style: Theme.of(context).textTheme.headlineMedium,
+                style: FluentTheme.of(context).typography.title,
               ),
               const SizedBox(height: 16),
               Text(diagnostic.toText()),
               const SizedBox(height: 16),
-              FilledButton.icon(
+              FilledButton(
                 onPressed: () => Clipboard.setData(
                   ClipboardData(text: exporter.json(diagnostic)),
                 ),
-                icon: const Icon(Icons.copy),
-                label: Text(context.tr('复制 JSON 报告', 'Copy JSON report')),
+
+                child: Text(context.tr('复制 JSON 报告', 'Copy JSON report')),
               ),
             ],
           );
@@ -637,10 +658,10 @@ class _ProfilesPage extends ConsumerWidget {
       children: [
         Text(
           t('配置文件', 'Profiles'),
-          style: Theme.of(context).textTheme.headlineMedium,
+          style: FluentTheme.of(context).typography.title,
         ),
         const SizedBox(height: 12),
-        FilledButton.icon(
+        FilledButton(
           onPressed: values.isEmpty
               ? null
               : () => ref
@@ -653,13 +674,13 @@ class _ProfilesPage extends ConsumerWidget {
                         features: values,
                       ),
                     ),
-          icon: const Icon(Icons.add),
-          label: Text(t('保存已读取的设置', 'Save last read settings')),
+
+          child: Text(t('保存已读取的设置', 'Save last read settings')),
         ),
         const SizedBox(height: 12),
         Expanded(
           child: profiles.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const Center(child: ProgressRing()),
             error: (error, _) =>
                 Text('${t("配置文件存储失败", "Profile storage failed")} · $error'),
             data: (items) => ListView.builder(
@@ -672,13 +693,15 @@ class _ProfilesPage extends ConsumerWidget {
                     '${item.features.length} ${t("项控制", "controls")} · ${item.mode}',
                   ),
                   trailing: IconButton(
-                    tooltip: t('删除配置文件', 'Delete profile'),
-                    icon: const Icon(Icons.delete_outline),
+                    icon: Tooltip(
+                      message: t('删除配置文件', 'Delete profile'),
+                      child: const WindowsIcon(WindowsIcons.delete),
+                    ),
                     onPressed: () => ref
                         .read(profilesProvider.notifier)
                         .deleteProfile(item.id),
                   ),
-                  onTap: () => ref
+                  onPressed: () => ref
                       .read(profilesProvider.notifier)
                       .duplicateProfile(item.id),
                 );

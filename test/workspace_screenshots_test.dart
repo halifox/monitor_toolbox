@@ -6,7 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:monitor_toolbox/main.dart';
 import 'package:monitor_toolbox/src/api/capabilities_info.dart';
 import 'package:monitor_toolbox/src/api/edid_info.dart';
@@ -24,17 +24,19 @@ void main() {
   setUpAll(() async {
     final windows = Platform.environment['WINDIR'] ?? 'C:/Windows';
     final fonts = {
-      for (final family in ['Ahem', 'Segoe UI', 'Roboto', 'Microsoft YaHei UI'])
+      for (final family in ['Ahem', 'Segoe UI', 'Microsoft YaHei UI'])
         family: ['$windows/Fonts/msyh.ttc', '$windows/Fonts/msyhbd.ttc'],
-      'MaterialIcons': [
-        'build/unit_test_assets/fonts/MaterialIcons-Regular.otf',
-      ],
     };
     for (final MapEntry(key: family, value: paths) in fonts.entries) {
       final loader = FontLoader(family);
       for (final path in paths) {
         loader.addFont(File(path).readAsBytes().then(ByteData.sublistView));
       }
+      await loader.load();
+    }
+    for (final family in ['FluentIcons', 'SegoeIcons']) {
+      final loader = FontLoader('packages/fluent_ui/$family');
+      loader.addFont(rootBundle.load('packages/fluent_ui/fonts/$family.ttf'));
       await loader.load();
     }
   });
@@ -52,8 +54,9 @@ void main() {
     testWidgets('$page $width × $height', (tester) async {
       final dark = page.endsWith('dark');
       final settings = page.startsWith('settings');
+      String? version;
       if (settings) {
-        final version = File('pubspec.yaml')
+        version = File('pubspec.yaml')
             .readAsLinesSync()
             .firstWhere((line) => line.startsWith('version: '))
             .substring('version: '.length)
@@ -143,6 +146,7 @@ void main() {
       if (settings) {
         await tester.tap(find.text('Settings').first);
         await tester.pumpAndSettle();
+        expect(find.text('Version $version'), findsOneWidget);
       } else if (find.text(dark ? 'Brightness' : '亮度').evaluate().isEmpty) {
         await tester.tap(find.byKey(const ValueKey('monitor-list-item-1-10')));
         await tester.pumpAndSettle();
@@ -161,8 +165,9 @@ void main() {
           final bytes = (await image.toByteData(
             format: ui.ImageByteFormat.png,
           ))!;
-          final directory = await Directory('build/workspace-screenshots')
-              .create(recursive: true);
+          final directory = await Directory(
+            'build/fluent-workspace-screenshots',
+          ).create(recursive: true);
           await File('${directory.path}/$page-${width}x$height.png')
               .writeAsBytes(bytes.buffer.asUint8List());
         } finally {

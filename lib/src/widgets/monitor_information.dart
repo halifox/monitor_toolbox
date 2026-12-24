@@ -1,10 +1,8 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
-
 import '../api/vcp_feature.dart';
 import 'workspace.dart';
 import 'monitor_controls.dart';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -70,12 +68,12 @@ class MonitorInformation extends HookConsumerWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                M3EButton.tonal(
+                Button(
                   onPressed: () =>
                       ref.invalidate(monitorCapabilitiesProvider(handle)),
                   child: Text(t('重新读取能力', 'Reload capabilities')),
                 ),
-                M3EButton.tonal(
+                Button(
                   onPressed: () =>
                       ref.invalidate(monitorEdidProvider(logicalHandle)),
                   child: Text(t('重新读取 EDID', 'Reload EDID')),
@@ -99,40 +97,40 @@ class MonitorInformation extends HookConsumerWidget {
             ),
             Text(
               l10n.controlCodesSupported,
-              style: Theme.of(context).textTheme.titleSmall
+              style: FluentTheme.of(context).typography.bodyStrong
                   ?.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
             ),
-            TextField(
+            TextBox(
               focusNode: focus,
-              decoration: InputDecoration(
-                isDense: true,
-                prefixIcon: const Icon(Icons.search, size: 18),
-                hintText: t('按名称或代码搜索 · Ctrl+F', 'Name or code · Ctrl+F'),
+              prefix: const Padding(
+                padding: EdgeInsets.only(left: 8),
+                child: Icon(FluentIcons.search, size: 16),
               ),
+              placeholder: t('按名称或代码搜索 · Ctrl+F', 'Name or code · Ctrl+F'),
               onChanged: (v) => query.value = v.trim().toLowerCase(),
             ),
             Wrap(
               spacing: 10,
               runSpacing: 6,
               children: [
-                FilterChip(
-                  selected: all.value,
-                  onSelected: (v) => all.value = v,
-                  label: Text(t('全部已知项', 'All known codes')),
+                Checkbox(
+                  checked: all.value,
+                  onChanged: (v) => all.value = v ?? false,
+                  content: Text(t('全部已知项', 'All known codes')),
                 ),
                 SizedBox(
                   width: 196,
-                  child: DropdownButton<int>(
+                  child: ComboBox<int>(
                     isExpanded: true,
-                    borderRadius: BorderRadius.circular(16),
+
                     value: access.value?.index ?? -1,
                     items: [
-                      DropdownMenuItem(
+                      ComboBoxItem(
                         value: -1,
                         child: Text(t('全部权限', 'All access types')),
                       ),
                       for (final a in VcpAccess.values)
-                        DropdownMenuItem(
+                        ComboBoxItem(
                           value: a.index,
                           child: Text(context.permission(a)),
                         ),
@@ -159,9 +157,7 @@ class MonitorInformation extends HookConsumerWidget {
                         : declared.contains(code)
                         ? t('已声明', 'Advertised')
                         : t('未声明', 'Not advertised');
-                    return M3ECard(
-                      variant: M3ECardVariant.filled,
-                      borderRadius: BorderRadius.circular(16),
+                    return Card(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 6,
@@ -175,7 +171,7 @@ class MonitorInformation extends HookConsumerWidget {
                           Text('$source · ${context.permission(a)}'),
                           Text(list(cap?.vcpValues[code])),
                           if (a != VcpAccess.table)
-                            M3EButton.tonal(
+                            Button(
                               onPressed: () => onInspect(code),
                               child: Text(t('诊断 →', 'Inspect →')),
                             ),
@@ -208,7 +204,7 @@ class MonitorInformation extends HookConsumerWidget {
             spacing: 8,
             runSpacing: 6,
             children: [
-              M3EButton.tonal(
+              Button(
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: summary));
                   if (context.mounted) {
@@ -218,7 +214,7 @@ class MonitorInformation extends HookConsumerWidget {
                 },
                 child: Text(t('复制设备信息', 'Copy identity')),
               ),
-              M3EButton.tonal(
+              Button(
                 onPressed: () {
                   ref.invalidate(displayModeProvider(logicalHandle));
                   ref.invalidate(monitorTimingProvider(handle));
@@ -227,15 +223,11 @@ class MonitorInformation extends HookConsumerWidget {
               ),
             ],
           ),
-          M3ECard(
-            variant: M3ECardVariant.filled,
-            borderRadius: BorderRadius.circular(16),
+          Card(
             padding: const EdgeInsets.all(12),
             child: SignalSummary(logicalHandle, handle, details: true),
           ),
-          M3ECard(
-            variant: M3ECardVariant.filled,
-            borderRadius: BorderRadius.circular(16),
+          Card(
             padding: const EdgeInsets.all(12),
             child: IdentityRows({
               'Win32': win32,
@@ -316,7 +308,7 @@ class _ProtocolText extends HookWidget {
       child: FieldLabel(
         label: title,
         child: data.when(
-          loading: () => const LinearProgressIndicator(),
+          loading: () => const ProgressBar(),
           error: (error, _) => Text(l10n.unavailable),
           data: (value) {
             if (value == null || value.isEmpty) {
@@ -327,7 +319,7 @@ class _ProtocolText extends HookWidget {
               spacing: 8,
               children: [
                 Text(value),
-                M3EButton.tonal(
+                Button(
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: value));
                     if (context.mounted) copied.value = value;

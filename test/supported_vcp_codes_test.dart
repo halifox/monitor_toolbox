@@ -1,5 +1,4 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
@@ -11,10 +10,9 @@ void main() {
     WidgetTester tester,
     AsyncValue<CapabilitiesInfo> capabilities,
   ) => tester.pumpWidget(
-    M3EMaterialApp(
-      data: M3EThemeData.light(),
+    FluentApp(
       localizationsDelegates: const [AppLocalizations.delegate],
-      home: Scaffold(body: SupportedVcpCodesTile(capabilities)),
+      home: ScaffoldPage(content: SupportedVcpCodesTile(capabilities)),
     ),
   );
 

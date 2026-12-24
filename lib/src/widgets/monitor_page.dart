@@ -1,5 +1,4 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -33,8 +32,8 @@ class MonitorPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tr;
     final l = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final heading = theme.textTheme.titleMedium;
+    final theme = FluentTheme.of(context);
+    final heading = theme.typography.bodyStrong;
     final caps = ref.watch(monitorCapabilitiesProvider(handle));
     final mode = ref.watch(controlModeProvider);
     final status = ref.watch(statusProvider(handle));
@@ -46,20 +45,29 @@ class MonitorPage extends HookConsumerWidget {
       keys: [bucket],
     );
     final focus = useFocusNode();
-    final advanced = useMemoized(ExpansibleController.new);
-    final anchor = useMemoized(GlobalKey.new);
+    final anchor = useMemoized(GlobalKey<ExpanderState>.new);
     final revision = useState(0);
-    useEffect(() => advanced.dispose, [advanced]);
     bool storedExpansion(String section) =>
         bucket.readState(context, identifier: section) as bool? ?? false;
+    final visited = useState({
+      for (final section in ['info', 'protocol', 'diagnostics', 'save'])
+        if (storedExpansion(section)) section,
+    });
     void storeExpansion(String section, bool expanded) =>
         bucket.writeState(context, expanded, identifier: section);
+    void updateExpansion(String section, bool expanded) {
+      storeExpansion(section, expanded);
+      if (expanded && !visited.value.contains(section)) {
+        visited.value = {...visited.value, section};
+      }
+    }
+
     void inspect([int? code]) {
       if (code != null) {
         ref.read(draftProvider(handle).notifier).state = ('0x${hex(code)}', '');
         revision.value++;
       }
-      advanced.expand();
+      anchor.currentState?.isExpanded = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted && anchor.currentContext != null) {
           Scrollable.ensureVisible(anchor.currentContext!, alignment: 0.1);
@@ -67,31 +75,27 @@ class MonitorPage extends HookConsumerWidget {
       });
     }
 
-    Widget info(bool protocol) => ExpansionTile(
+    Widget info(bool protocol) => Expander(
       key: ValueKey((handle, protocol)),
       initiallyExpanded: storedExpansion(protocol ? 'protocol' : 'info'),
-      onExpansionChanged: (expanded) =>
-          storeExpansion(protocol ? 'protocol' : 'info', expanded),
-      title: Text(
+      onStateChanged: (expanded) =>
+          updateExpansion(protocol ? 'protocol' : 'info', expanded),
+      header: Text(
         protocol ? t('协议数据', 'Protocol data') : l.monitorInformationTab,
         style: heading,
       ),
-      minTileHeight: 48,
-      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      leading: Icon(
-        protocol ? Icons.data_object : Icons.info_outline,
-        size: 18,
-      ),
-      children: [
-        MonitorInformation(
-          handle,
-          logicalHandle,
-          searchFocus: focus,
-          protocol: protocol,
-          details: const SizedBox.shrink(),
-          onInspect: inspect,
-        ),
-      ],
+      contentPadding: const EdgeInsets.all(12),
+      leading: Icon(protocol ? FluentIcons.code : FluentIcons.info, size: 18),
+      content: visited.value.contains(protocol ? 'protocol' : 'info')
+          ? MonitorInformation(
+              handle,
+              logicalHandle,
+              searchFocus: focus,
+              protocol: protocol,
+              details: const SizedBox.shrink(),
+              onInspect: inspect,
+            )
+          : const SizedBox.shrink(),
     );
     return CallbackShortcuts(
       bindings: {
@@ -126,17 +130,13 @@ class MonitorPage extends HookConsumerWidget {
                         bucket: bucket,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 12,
+                          spacing: MonitorColumns.gap,
                           children: [
-                            if (caps.isLoading)
-                              const LinearProgressIndicator()
-                            else ...[
+                            if (!caps.isLoading) ...[
                               if (caps.hasError ||
                                   caps.value?.vcpCodes.isEmpty == true)
                                 ListTile(
-                                  leading: const Icon(
-                                    Icons.warning_amber_rounded,
-                                  ),
+                                  leading: const Icon(FluentIcons.warning),
                                   title: Text(
                                     !caps.hasError
                                         ? t(
@@ -153,7 +153,7 @@ class MonitorPage extends HookConsumerWidget {
                                             'Capabilities unavailable. Probe individual features.',
                                           ),
                                   ),
-                                  trailing: TextButton(
+                                  trailing: Button(
                                     onPressed: () => ref.invalidate(
                                       monitorCapabilitiesProvider(handle),
                                     ),
@@ -162,51 +162,42 @@ class MonitorPage extends HookConsumerWidget {
                                 ),
                               if (mode != VcpControlMode.standard)
                                 _ProbeToolbar(handle, onRefresh),
-                              MonitorControls(handle),
                             ],
-                            Material(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(16),
-                              clipBehavior: Clip.antiAlias,
-                              child: Column(
-                                children: [
-                                  info(false),
-                                  info(true),
-                                  ExpansionTile(
-                                    key: anchor,
-                                    controller: advanced,
-                                    initiallyExpanded: storedExpansion(
-                                      'diagnostics',
-                                    ),
-                                    onExpansionChanged: (value) =>
-                                        storeExpansion('diagnostics', value),
-                                    leading: const Icon(
-                                      Icons.terminal,
-                                      size: 18,
-                                    ),
-                                    minTileHeight: 48,
-                                    title: Text(
-                                      l.monitorDiagnosticsTab,
-                                      style: heading,
-                                    ),
-                                    children: [
-                                      AdvancedVcpPanel(
-                                        handle,
-                                        key: ValueKey(revision.value),
-                                        initiallyExpanded: true,
-                                      ),
-                                    ],
+                            MonitorControls(
+                              handle,
+                              trailingGroups: [
+                                info(false),
+                                info(true),
+                                Expander(
+                                  key: anchor,
+                                  initiallyExpanded: storedExpansion(
+                                    'diagnostics',
                                   ),
-                                  _WindowsSave(
-                                    handle,
-                                    initiallyExpanded: storedExpansion('save'),
-                                    onExpansionChanged: (expanded) =>
-                                        storeExpansion('save', expanded),
+                                  onStateChanged: (value) =>
+                                      updateExpansion('diagnostics', value),
+                                  leading: const Icon(
+                                    FluentIcons.command_prompt,
+                                    size: 18,
                                   ),
-                                ],
-                              ),
+                                  header: Text(
+                                    l.monitorDiagnosticsTab,
+                                    style: heading,
+                                  ),
+                                  content: visited.value.contains('diagnostics')
+                                      ? AdvancedVcpPanel(
+                                          handle,
+                                          key: ValueKey(revision.value),
+                                          initiallyExpanded: true,
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                                _WindowsSave(
+                                  handle,
+                                  initiallyExpanded: storedExpansion('save'),
+                                  onExpansionChanged: (expanded) =>
+                                      storeExpansion('save', expanded),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -220,17 +211,18 @@ class MonitorPage extends HookConsumerWidget {
               Semantics(
                 liveRegion: true,
                 child: ListTile(
-                  leading: const Icon(Icons.info_outline, size: 18),
+                  leading: const Icon(FluentIcons.info, size: 18),
                   title: Text(
                     status,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  trailing: IconButton(
-                    tooltip: MaterialLocalizations.of(context)
-                        .closeButtonTooltip,
-                    icon: const Icon(Icons.close),
-                    onPressed: () => ref.invalidate(statusProvider(handle)),
+                  trailing: Tooltip(
+                    message: t('关闭', 'Close'),
+                    child: IconButton(
+                      icon: const Icon(FluentIcons.chrome_close),
+                      onPressed: () => ref.invalidate(statusProvider(handle)),
+                    ),
                   ),
                 ),
               ),
@@ -302,10 +294,9 @@ class _ProbeToolbar extends HookConsumerWidget {
     }
 
     final progress = '$completed / ${codes.length} ${t("已探测", "checked")}';
-    final colors = Theme.of(context).colorScheme;
+    final theme = FluentTheme.of(context);
     final stats = DefaultTextStyle(
-      style: Theme.of(context).textTheme.bodySmall!
-          .copyWith(color: colors.onSurfaceVariant),
+      style: theme.typography.caption!,
       child: Wrap(
         spacing: 12,
         runSpacing: 4,
@@ -314,63 +305,53 @@ class _ProbeToolbar extends HookConsumerWidget {
           Text(progress),
           Text(
             '$successful ${t("成功", "successful")}',
-            style: TextStyle(color: colors.primary),
+            style: TextStyle(
+              color: theme.accentColor.defaultBrushFor(theme.brightness),
+            ),
           ),
           Text(
             '${completed - successful} ${t("失败", "failed")}',
-            style: TextStyle(
-              color: completed > successful ? colors.error : null,
-            ),
+            style: TextStyle(color: completed > successful ? Colors.red : null),
           ),
           if (cancelled.value) Text(t('已取消', 'Cancelled')),
         ],
       ),
     );
 
-    return LayoutBuilder(
-      builder: (context, box) {
-        final compact =
-            box.maxWidth <
-            640 * MediaQuery.textScalerOf(context).scale(12) / 12;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            M3EToolbar(
-              screenOffset: 0,
-              titleText: force
-                  ? t('C · 强制模式', 'C · Force')
-                  : t('B · 探测模式', 'B · Probe'),
-              subtitle: compact ? null : stats,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!compact)
-                    IconButton(
-                      tooltip: t('刷新', 'Refresh'),
-                      onPressed: running.value ? null : onRefresh,
-                      icon: const Icon(Icons.refresh),
-                    ),
-                  TextButton(
-                    onPressed: codes.isEmpty ? null : probe,
-                    child: Text(
-                      running.value
-                          ? t('取消', 'Cancel')
-                          : t('全部探测', 'Probe all'),
-                    ),
-                  ),
-                ],
+    return Card(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                force ? t('C · 强制模式', 'C · Force') : t('B · 探测模式', 'B · Probe'),
+                style: theme.typography.bodyStrong,
               ),
-            ),
-            if (compact)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                child: stats,
+              Tooltip(
+                message: t('刷新', 'Refresh'),
+                child: IconButton(
+                  onPressed: running.value ? null : onRefresh,
+                  icon: const Icon(FluentIcons.refresh),
+                ),
               ),
-            if (running.value)
-              LinearProgressIndicator(value: completed / codes.length),
-          ],
-        );
-      },
+              Button(
+                onPressed: codes.isEmpty ? null : probe,
+                child: Text(
+                  running.value ? t('取消', 'Cancel') : t('全部探测', 'Probe all'),
+                ),
+              ),
+            ],
+          ),
+          stats,
+          if (running.value) ProgressBar(value: completed * 100 / codes.length),
+        ],
+      ),
     );
   }
 }
@@ -389,51 +370,48 @@ class _WindowsSave extends ConsumerWidget {
     final t = context.tr;
     final key = busyProvider((handle, -1));
     final pending = ref.watch(key);
-    return ExpansionTile(
-      minTileHeight: 48,
-      leading: const Icon(Icons.save_outlined, size: 18),
-      title: Text(
+    return Expander(
+      leading: const Icon(FluentIcons.save, size: 18),
+      header: Text(
         t('其他保存方式', 'Other save methods'),
-        style: Theme.of(context).textTheme.titleMedium,
+        style: FluentTheme.of(context).typography.bodyStrong,
       ),
-      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      contentPadding: const EdgeInsets.all(12),
       initiallyExpanded: initiallyExpanded,
-      onExpansionChanged: onExpansionChanged,
-      children: [
-        Wrap(
-          spacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Text('Windows · SaveCurrentSettings'),
-            M3EButton.tonal(
-              onPressed: pending
-                  ? null
-                  : () async {
-                      final lock = ref.read(key.notifier);
-                      final status = ref.read(statusProvider(handle).notifier);
-                      final ok = t(
-                        'Windows 保存命令已发送',
-                        'Windows save command sent',
+      onStateChanged: onExpansionChanged,
+      content: Wrap(
+        spacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Text('Windows · SaveCurrentSettings'),
+          Button(
+            onPressed: pending
+                ? null
+                : () async {
+                    final lock = ref.read(key.notifier);
+                    final status = ref.read(statusProvider(handle).notifier);
+                    final ok = t(
+                      'Windows 保存命令已发送',
+                      'Windows save command sent',
+                    );
+                    final failed = t('保存失败', 'Save failed');
+                    lock.state = true;
+                    try {
+                      ref.invalidate(saveMonitorSettingsProvider(handle));
+                      await ref.read(
+                        saveMonitorSettingsProvider(handle).future,
                       );
-                      final failed = t('保存失败', 'Save failed');
-                      lock.state = true;
-                      try {
-                        ref.invalidate(saveMonitorSettingsProvider(handle));
-                        await ref.read(
-                          saveMonitorSettingsProvider(handle).future,
-                        );
-                        if (status.mounted) status.state = ok;
-                      } catch (e) {
-                        if (status.mounted) status.state = '$failed · $e';
-                      } finally {
-                        if (lock.mounted) lock.state = false;
-                      }
-                    },
-              child: Text(pending ? '…' : t('保存到显示器', 'Save to display')),
-            ),
-          ],
-        ),
-      ],
+                      if (status.mounted) status.state = ok;
+                    } catch (e) {
+                      if (status.mounted) status.state = '$failed · $e';
+                    } finally {
+                      if (lock.mounted) lock.state = false;
+                    }
+                  },
+            child: Text(pending ? '…' : t('保存到显示器', 'Save to display')),
+          ),
+        ],
+      ),
     );
   }
 }

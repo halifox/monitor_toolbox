@@ -1,9 +1,8 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 
 import 'src/providers/settings_provider.dart';
 import 'src/theme.dart';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/src/widgets/toolbox_shell.dart';
 
@@ -27,7 +26,7 @@ class MonitorToolboxApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(toolboxSettingsProvider);
     final seed = Color(settings.seed);
-    return MaterialApp(
+    return FluentApp(
       debugShowCheckedModeBanner: false,
       title: 'Monitor Toolbox',
       theme: monitorTheme(Brightness.light, seed),
@@ -38,15 +37,8 @@ class MonitorToolboxApp extends ConsumerWidget {
         ThemePreference.dark => ThemeMode.dark,
       },
       locale: settings.language == 'system' ? null : Locale(settings.language),
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
+      localizationsDelegates: const [AppLocalizations.delegate],
       supportedLocales: AppLocalizations.supportedLocales,
-      builder: (context, child) => M3ETheme(
-        data: monitorExpressiveTheme(Theme.of(context)),
-        child: child!,
-      ),
       home: const ToolboxShell(),
     );
   }

@@ -1,4 +1,3 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:flutter/services.dart';
 
 import '../api/vcp_feature.dart';
@@ -7,7 +6,7 @@ import 'control_tiles.dart';
 import 'monitor_controls.dart';
 import 'workspace.dart';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
@@ -208,21 +207,14 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                     width: 112,
                     child: FieldLabel(
                       label: l10n.advancedVcpCode,
-                      child: TextField(
+                      child: TextBox(
                         key: const ValueKey('advanced-vcp-code'),
                         controller: codeInput,
                         onChanged: saveDraft,
                         onSubmitted: (_) {
                           if (canRead && !locked) execute(write: false);
                         },
-                        decoration: const InputDecoration(
-                          hintText: '0x10',
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
-                          ),
-                        ),
+                        placeholder: '0x10',
                         enabled: !busy.value,
                       ),
                     ),
@@ -231,18 +223,11 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                     width: 132,
                     child: FieldLabel(
                       label: l10n.advancedVcpValue,
-                      child: TextField(
+                      child: TextBox(
                         key: const ValueKey('advanced-vcp-value'),
                         controller: valueInput,
                         onChanged: saveDraft,
-                        decoration: const InputDecoration(
-                          hintText: '50 / 0x32',
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
-                          ),
-                        ),
+                        placeholder: '50 / 0x32',
                         enabled: !busy.value,
                       ),
                     ),
@@ -253,13 +238,13 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  M3EButton.filled(
+                  FilledButton(
                     onPressed: busy.value || locked || !canRead
                         ? null
                         : () => execute(write: false),
                     child: Text(l10n.advancedVcpRead),
                   ),
-                  M3EButton.tonal(
+                  Button(
                     onPressed:
                         busy.value || locked || !canWrite || !allowedValue
                         ? null
@@ -276,16 +261,13 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                 Text(t('当前模式不允许该值', 'Value unavailable in this mode')),
               if (access != null)
                 Text('$name · ${context.permission(access)} · $claimed'),
-              if (busy.value) const LinearProgressIndicator(),
+              if (busy.value) const ProgressBar(),
               if (error.value case final message?)
-                ListTile(
-                  leading: const Icon(Icons.error_outline, size: 18),
-                  title: Text(message),
-                ),
+                InfoBar(severity: InfoBarSeverity.error, title: Text(message)),
               if (result.value case final message?)
                 Semantics(liveRegion: true, child: Text(message)),
               if (result.value != null)
-                M3EButton.tonal(
+                Button(
                   onPressed: () =>
                       Clipboard.setData(ClipboardData(text: result.value!)),
                   child: Text(t('复制结果', 'Copy result')),
@@ -293,7 +275,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
               if (lastWrite.value != null &&
                   lastWrite.value == selected &&
                   canRead)
-                M3EButton.tonal(
+                Button(
                   onPressed: locked ? null : () => execute(write: false),
                   child: Text(t('读取验证', 'Read back')),
                 ),
@@ -302,7 +284,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                   title: t("会话记录", "History"),
                   children: [
                     for (final row in history) Text(row),
-                    M3EButton.tonal(
+                    Button(
                       onPressed: () => ref.invalidate(historyProvider(handle)),
                       child: Text(t('清空记录', 'Clear history')),
                     ),

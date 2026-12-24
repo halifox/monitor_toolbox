@@ -1,5 +1,5 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
 import 'package:monitor_toolbox/src/providers.dart';
@@ -790,13 +790,17 @@ Widget control(int handle, int code, AppLocalizations l10n) => switch (code) {
 };
 
 class MonitorControls extends HookConsumerWidget {
-  const MonitorControls(this.handle, {super.key});
+  const MonitorControls(this.handle, {required this.trailingGroups, super.key});
+  final List<Widget> trailingGroups;
   final int handle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context)!;
-    final cap = ref.watch(monitorCapabilitiesProvider(handle)).value;
+    final capabilities = ref.watch(monitorCapabilitiesProvider(handle));
+    final cap = capabilities.value;
+    final loading = capabilities.isLoading;
+    final initialLoad = loading && cap == null;
     final mode = ref.watch(controlModeProvider);
     final all = mode != VcpControlMode.standard;
     final names = featureNames(l);
@@ -816,14 +820,28 @@ class MonitorControls extends HookConsumerWidget {
               (values == null || values.isEmpty || values.contains(value)));
     }
 
-    final colors = Theme.of(context).colorScheme;
-    final heading = Theme.of(context).textTheme.titleMedium;
+    final heading = FluentTheme.of(context).typography.bodyStrong;
+    const defaultOpen = {
+      Section.input,
+      Section.picture,
+      Section.preset,
+      Section.rgb,
+      Section.osd,
+      Section.power,
+    };
     for (final group in Section.values) {
+      final quick = group == Section.quick;
+      if (initialLoad && !quick && !defaultOpen.contains(group)) continue;
       if (group == Section.reset) {
         final paths = {if (accepts(4, 1)) 4: 1, if (accepts(0xB0, 2)) 0xB0: 2};
         if (paths.isNotEmpty) {
           cards.add((
-            child: _FactoryRestore(handle, paths, key: restoreKey),
+            child: _FactoryRestore(
+              handle,
+              paths,
+              key: restoreKey,
+              loading: loading,
+            ),
             weight: 1,
           ));
           if (!all || paths.containsKey(4)) continue;
@@ -840,14 +858,13 @@ class MonitorControls extends HookConsumerWidget {
           storage.readState(context, identifier: identifier) as bool?;
       for (final code in group.codes) {
         if (!used.add(code)) continue;
-        final available = canProbeVcp(code, cap);
+        final available = initialLoad || canProbeVcp(code, cap);
         if (!all && !available) continue;
         final access = vcpAccess(code, version: cap?.mccsVersion);
         if (access == VcpAccess.table || access == VcpAccess.unsupported) {
           if (all) {
             rows.add(
               ListTile(
-                dense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                 title: Text(names[code]!),
                 subtitle: Text(
@@ -872,28 +889,19 @@ class MonitorControls extends HookConsumerWidget {
       }
       if (rows.isEmpty) continue;
       final title = context.tr(group.zh, group.en);
-      final quick = group == Section.quick;
-      final expanded =
-          hasAdvertised &&
-          [
-            Section.input,
-            Section.picture,
-            Section.preset,
-            Section.rgb,
-            Section.osd,
-            Section.power,
-          ].contains(group);
+      final expanded = hasAdvertised && defaultOpen.contains(group);
+      final content = loading ? const [_GroupProgress()] : rows;
       final icon = switch (group) {
-        Section.quick => Icons.tune_rounded,
-        Section.input => Icons.settings_input_hdmi_rounded,
-        Section.picture => Icons.image_outlined,
-        Section.rgb || Section.preset || Section.axes => Icons.palette_outlined,
-        Section.osd => Icons.menu_open_rounded,
-        Section.power => Icons.power_settings_new,
-        Section.sound || Section.effects => Icons.volume_up_outlined,
-        Section.partial => Icons.restore,
-        Section.store => Icons.save_outlined,
-        _ => Icons.display_settings_outlined,
+        Section.quick => WindowsIcons.equalizer,
+        Section.input => WindowsIcons.devices,
+        Section.picture => WindowsIcons.picture,
+        Section.rgb || Section.preset || Section.axes => WindowsIcons.color,
+        Section.osd => WindowsIcons.bulleted_list,
+        Section.power => WindowsIcons.power_button,
+        Section.sound || Section.effects => WindowsIcons.volume3,
+        Section.partial => WindowsIcons.undo,
+        Section.store => WindowsIcons.save,
+        _ => WindowsIcons.settings_display_sound,
       };
       cards.add((
         weight:
@@ -901,58 +909,82 @@ class MonitorControls extends HookConsumerWidget {
             ((preference ?? expanded) || (quick && hasAdvertised)
                 ? rows.length
                 : 0),
-        child: Material(
-          key: cardKeys[group],
-          color: quick ? colors.surfaceContainer : colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(16),
-          clipBehavior: Clip.antiAlias,
-          child: quick && hasAdvertised
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                        ),
-                        minLeadingWidth: 18,
-                        horizontalTitleGap: 10,
-                        minTileHeight: 48,
-                        leading: Icon(icon, size: 18),
-                        title: Text(title, style: heading),
-                      ),
-                      ...rows,
-                    ],
-                  ),
-                )
-              : ExpansionTile(
-                  key: ValueKey((handle, group)),
-                  shape: const Border(),
-                  collapsedShape: const Border(),
-                  minTileHeight: 48,
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 14),
-                  leading: Icon(icon, size: 18),
-                  title: Text(title, style: heading),
-                  initiallyExpanded: preference ?? expanded,
-                  onExpansionChanged: (open) {
-                    storage.writeState(context, open, identifier: identifier);
-                    expansions.value = {...expansions.value, group: open};
-                  },
-                  childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                  children: rows,
+        child: quick && hasAdvertised
+            ? Card(
+                key: cardKeys[group],
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      leading: Icon(icon, size: 18),
+                      title: Text(title, style: heading),
+                    ),
+                    ...content,
+                  ],
                 ),
-        ),
+              )
+            : Expander(
+                key: cardKeys[group],
+                leading: Icon(icon, size: 18),
+                header: Text(title, style: heading),
+                initiallyExpanded: preference ?? expanded,
+                onStateChanged: (open) {
+                  storage.writeState(context, open, identifier: identifier);
+                  expansions.value = {...expansions.value, group: open};
+                },
+                contentPadding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                // Fluent mounts collapsed content too. Only mount controls
+                // when visible so their providers do not start DDC reads.
+                content: (preference ?? expanded)
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: content,
+                      )
+                    : const SizedBox.shrink(),
+              ),
       ));
     }
     if (cards.isEmpty) {
-      return Text(context.tr('未找到可调节的功能', 'No adjustable features found'));
+      cards.add((
+        child: Text(context.tr('未找到可调节的功能', 'No adjustable features found')),
+        weight: 1,
+      ));
     }
+    for (final group in trailingGroups) {
+      cards.add((child: group, weight: 1));
+    }
+    return MonitorColumns(cards: cards);
+  }
+}
+
+class _GroupProgress extends StatelessWidget {
+  const _GroupProgress();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: context.tr('正在读取显示器功能', 'Reading display capabilities'),
+    child: const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 18),
+      child: ProgressBar(),
+    ),
+  );
+}
+
+class MonitorColumns extends StatelessWidget {
+  const MonitorColumns({required this.cards, super.key});
+
+  final List<({Widget child, int weight})> cards;
+  static const gap = 10.0;
+
+  @override
+  Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (_, box) {
         Widget column(List<Widget> children) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 10,
+          spacing: gap,
           children: children,
         );
         if (box.maxWidth < 840) {
@@ -968,7 +1000,7 @@ class MonitorControls extends HookConsumerWidget {
         }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 10,
+          spacing: gap,
           children: [
             for (final children in columns) Expanded(child: column(children)),
           ],
@@ -999,6 +1031,7 @@ class _FeatureRow extends ConsumerWidget {
     final declared = cap?.vcpCodes.contains(code) ?? false;
     final access = vcpAccess(code, version: cap?.mccsVersion);
     final t = context.tr;
+    final theme = FluentTheme.of(context);
     final key = featureValueProvider((handle: handle, code: code));
     final scalar = access != VcpAccess.writeOnly;
     final canRead = scalar && (readOnOpen || ref.watch(key.exists));
@@ -1029,21 +1062,20 @@ class _FeatureRow extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
             child: Text(
               status.join(' · '),
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              style: theme.typography.caption?.copyWith(
                 color: failed
-                    ? Theme.of(context).colorScheme.error
+                    ? theme.resources.systemFillColorCritical
                     : force || (!declared && data?.hasValue == true)
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
+                    ? theme.accentColor.defaultBrushFor(theme.brightness)
+                    : theme.resources.textFillColorSecondary,
               ),
             ),
           ),
         if (scalar && !canRead)
           ListTile(
-            dense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
             title: Text(title),
-            trailing: TextButton(
+            trailing: Button(
               onPressed: () => ref.read(key),
               child: Text(t('探测', 'Probe')),
             ),
@@ -1057,16 +1089,25 @@ class _FeatureRow extends ConsumerWidget {
         if (failed && manualInput)
           Align(
             alignment: Alignment.centerRight,
-            child: TextButton.icon(
+            child: Button(
               onPressed: () => ref.invalidate(key),
-              icon: const Icon(Icons.refresh, size: 16),
-              label: Text(t('重试', 'Retry')),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  const Icon(WindowsIcons.refresh, size: 16),
+                  Text(t('重试', 'Retry')),
+                ],
+              ),
             ),
           ),
         if (feedback.isNotEmpty)
           Padding(
             padding: const EdgeInsets.all(4),
-            child: Text(feedback, style: Theme.of(context).textTheme.bodySmall),
+            child: Text(
+              feedback,
+              style: FluentTheme.of(context).typography.caption,
+            ),
           ),
       ],
     );
@@ -1074,7 +1115,13 @@ class _FeatureRow extends ConsumerWidget {
 }
 
 class _FactoryRestore extends HookConsumerWidget {
-  const _FactoryRestore(this.handle, this.paths, {super.key});
+  const _FactoryRestore(
+    this.handle,
+    this.paths, {
+    required this.loading,
+    super.key,
+  });
+  final bool loading;
   final int handle;
   final Map<int, int> paths;
   @override
@@ -1090,66 +1137,55 @@ class _FactoryRestore extends HookConsumerWidget {
         .contains(true);
     final storage = PageStorage.of(context);
     final identifier = (handle, 'factoryRestore');
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        key: const ValueKey('factory-restore'),
-        shape: const Border(),
-        collapsedShape: const Border(),
-        minTileHeight: 48,
-        tilePadding: const EdgeInsets.symmetric(horizontal: 14),
-        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-        leading: const Icon(Icons.settings_backup_restore_outlined, size: 18),
-        initiallyExpanded:
-            storage.readState(context, identifier: identifier) as bool? ??
-            false,
-        onExpansionChanged: (open) =>
-            storage.writeState(context, open, identifier: identifier),
-        title: Text(
-          l.restoreFactoryDefaults,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        children: [
-          Text(
-            context.tr(
-              '自定义设置可能丢失。只会发送所选命令。',
-              'Custom settings may be lost. Only the selected command will be sent.',
-            ),
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              DropdownButton<int>(
-                isExpanded: true,
-                borderRadius: BorderRadius.circular(16),
-                value: code,
-                items: [
-                  for (final e in paths.entries)
-                    DropdownMenuItem(
-                      value: e.key,
-                      child: Text('0x${hex(e.key)} / 0x${hex(e.value)}'),
-                    ),
-                ],
-                onChanged: busy
-                    ? null
-                    : (v) {
-                        if (v != null) choice.value = v;
-                      },
-              ),
-            ],
-          ),
-          ActionListTile(
-            handle,
-            code,
-            l.restoreFactoryDefaults,
-            {paths[code]!: '${l.restore}…'},
-            key: ValueKey(code),
-            showTitle: false,
-          ),
-        ],
+    return Expander(
+      key: const ValueKey('factory-restore'),
+      leading: const Icon(WindowsIcons.undo, size: 18),
+      initiallyExpanded:
+          storage.readState(context, identifier: identifier) as bool? ?? false,
+      onStateChanged: (open) =>
+          storage.writeState(context, open, identifier: identifier),
+      header: Text(
+        l.restoreFactoryDefaults,
+        style: FluentTheme.of(context).typography.bodyStrong,
       ),
+      contentPadding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+      content: loading
+          ? const _GroupProgress()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Text(
+                  context.tr(
+                    '自定义设置可能丢失。只会发送所选命令。',
+                    'Custom settings may be lost. Only the selected command will be sent.',
+                  ),
+                ),
+                ComboBox<int>(
+                  value: code,
+                  items: [
+                    for (final e in paths.entries)
+                      ComboBoxItem(
+                        value: e.key,
+                        child: Text('0x${hex(e.key)} / 0x${hex(e.value)}'),
+                      ),
+                  ],
+                  onChanged: busy
+                      ? null
+                      : (v) {
+                          if (v != null) choice.value = v;
+                        },
+                ),
+                ActionListTile(
+                  handle,
+                  code,
+                  l.restoreFactoryDefaults,
+                  {paths[code]!: '${l.restore}…'},
+                  key: ValueKey(code),
+                  showTitle: false,
+                ),
+              ],
+            ),
     );
   }
 }

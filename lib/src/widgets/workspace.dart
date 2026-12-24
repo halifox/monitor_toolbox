@@ -1,5 +1,4 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 import '../api/vcp_feature.dart';
@@ -88,19 +87,17 @@ Future<bool> confirmRequest(
   final target = Target.of(context, handle);
   final accepted = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      scrollable: true,
-      icon: const Icon(Icons.warning_amber_rounded),
+    builder: (ctx) => ContentDialog(
       title: Text(action),
       content: Text(
         '$target\nVCP 0x${code.toRadixString(16).padLeft(2, "0").toUpperCase()} → $value (0x${value.toRadixString(16).toUpperCase()})\n\n$warning',
       ),
       actions: [
-        M3EButton.outlined(
+        Button(
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(t('确认执行', 'Confirm')),
         ),
-        M3EButton.tonal(
+        FilledButton(
           autofocus: true,
           onPressed: () => Navigator.pop(ctx, false),
           child: Text(t('取消', 'Cancel')),
@@ -122,7 +119,7 @@ class FieldLabel extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 6,
     children: [
-      Text(label, style: Theme.of(context).textTheme.labelLarge),
+      Text(label, style: FluentTheme.of(context).typography.bodyStrong),
       child,
     ],
   );
@@ -133,7 +130,7 @@ class IdentityRows extends StatelessWidget {
   final Map<String, String> fields;
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final text = FluentTheme.of(context).typography;
     return Column(
       spacing: 12,
       children: [
@@ -141,15 +138,12 @@ class IdentityRows extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 96,
-                child: Text(field.key, style: text.bodyMedium),
-              ),
+              SizedBox(width: 96, child: Text(field.key, style: text.body)),
               Expanded(
                 child: Text(
                   field.value,
                   textAlign: TextAlign.end,
-                  style: text.titleSmall,
+                  style: text.bodyStrong,
                 ),
               ),
             ],

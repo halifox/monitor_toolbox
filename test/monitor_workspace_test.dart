@@ -1,6 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:material_ui/material_ui.dart';
+
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/main.dart';
@@ -16,6 +18,7 @@ void main() {
     double width, {
     bool complete = false,
     bool limited = false,
+    Future<CapabilitiesInfo> Function(int)? capabilities,
     void Function(int)? onRead,
     void Function(int, int, int)? onWrite,
   }) async {
@@ -46,13 +49,15 @@ void main() {
             ),
           ),
           monitorIoProvider.overrideWithValue((
-            capabilities: (handle) async => limited
-                ? throw StateError('no capabilities')
-                : CapabilitiesInfo.parse(
-                    complete
-                        ? '(vcp(${List.generate(256, hex).join(" ")})mccs_ver(2.2))'
-                        : '(vcp(10 12 60(11 12))mccs_ver(2.2))',
-                  ),
+            capabilities:
+                capabilities ??
+                (handle) async => limited
+                    ? throw StateError('no capabilities')
+                    : CapabilitiesInfo.parse(
+                        complete
+                            ? '(vcp(${List.generate(256, hex).join(" ")})mccs_ver(2.2))'
+                            : '(vcp(10 12 60(11 12))mccs_ver(2.2))',
+                      ),
             timing: (handle) async =>
                 (horizontalHz: 67500, verticalHz: 60, status: 0),
             read: (handle, code) async {
@@ -72,7 +77,11 @@ void main() {
         child: const MonitorToolboxApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    if (capabilities == null) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
   }
 
   final displayTwo = find.byKey(const ValueKey('monitor-list-item-2-20'));
@@ -85,6 +94,37 @@ void main() {
     await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('keeps group headers visible while capabilities load', (
+    tester,
+  ) async {
+    final initial = Completer<CapabilitiesInfo>();
+    final refresh = Completer<CapabilitiesInfo>();
+    final reads = <int>[];
+    await showWorkspace(
+      tester,
+      1280,
+      capabilities: (_) =>
+          initial.isCompleted ? refresh.future : initial.future,
+      onRead: reads.add,
+    );
+    expect(find.text('Power'), findsOneWidget);
+    expect(find.byType(ProgressBar), findsWidgets);
+    expect(reads, isEmpty);
+    initial.complete(CapabilitiesInfo.parse('(vcp(10 D6))'));
+    await tester.pumpAndSettle();
+    expect(find.text('Picture'), findsNothing);
+    expect(find.text('Brightness'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+    await tester.pump();
+    expect(find.text('Power'), findsOneWidget);
+    expect(find.text('Picture'), findsNothing);
+    expect(find.byType(Slider), findsNothing);
+    refresh.complete(CapabilitiesInfo.parse('(vcp(10))'));
+    await tester.pumpAndSettle();
+    expect(find.text('Power'), findsNothing);
+    expect(find.byType(Slider), findsOneWidget);
+  });
 
   testWidgets('one page per display with global B and C preferences', (
     tester,
@@ -107,7 +147,7 @@ void main() {
     await tapVisible(tester, back);
     await tapVisible(tester, find.text('Settings'));
     await tapVisible(tester, find.text('Developer mode'));
-    await tapVisible(tester, find.byType(BackButton));
+    await tapVisible(tester, find.byKey(const ValueKey('settings-back')));
     await tapVisible(tester, displayTwo);
     expect(find.text('Probe all'), findsNothing);
   });
@@ -138,14 +178,14 @@ void main() {
     await tapVisible(tester, find.text('Picture').first);
     final probe = VcpControlMode.probe;
     expect(inRow(probe, find.textContaining('Read failed')), findsWidgets);
-    expect(inRow(probe, find.byType(TextField)), findsNothing);
-    expect(inRow(probe, find.byType(M3ESlider)), findsNothing);
+    expect(inRow(probe, find.byType(TextBox)), findsNothing);
+    expect(inRow(probe, find.byType(Slider)), findsNothing);
     expect(writes, isEmpty);
 
     settings.update((s) => s.copyWith(force: true));
     await tester.pumpAndSettle();
     final force = VcpControlMode.force;
-    final input = inRow(force, find.byType(TextField));
+    final input = inRow(force, find.byType(TextBox));
     expect(inRow(force, find.textContaining('Force write')), findsWidgets);
     await tester.ensureVisible(input);
     await tester.enterText(input, '27');
@@ -153,7 +193,7 @@ void main() {
     expect(writes, [(20, 0x87, 27)]);
   });
 
-  testWidgets('follows system brightness with Material 3', (tester) async {
+  testWidgets('follows system brightness with Fluent UI', (tester) async {
     final platform = tester.binding.platformDispatcher;
     addTearDown(platform.clearPlatformBrightnessTestValue);
     platform.platformBrightnessTestValue = Brightness.light;
@@ -161,10 +201,10 @@ void main() {
     for (final brightness in Brightness.values) {
       platform.platformBrightnessTestValue = brightness;
       await tester.pumpAndSettle();
-      final theme = Theme.of(tester.element(displayTwo));
+      final theme = FluentTheme.of(tester.element(displayTwo));
       expect(theme.brightness, brightness);
-      expect(theme.useMaterial3, isTrue);
-      expect(find.byType(M3ESlider), findsWidgets);
+      expect(find.byType(NavigationView), findsOneWidget);
+      expect(find.byType(Slider), findsWidgets);
       expect(find.text('Brightness'), findsOneWidget);
     }
   });
@@ -174,12 +214,12 @@ void main() {
     await tapVisible(tester, find.text('Settings').last);
     final dark = find.text('Dark').first;
     await tapVisible(tester, dark);
-    expect(Theme.of(tester.element(dark)).brightness, Brightness.dark);
+    expect(FluentTheme.of(tester.element(dark)).brightness, Brightness.dark);
     await tapVisible(tester, find.text('简体中文').first);
     expect(find.text('设置'), findsOneWidget);
     final light = find.text('浅色').first;
     await tapVisible(tester, light);
-    expect(Theme.of(tester.element(light)).brightness, Brightness.light);
+    expect(FluentTheme.of(tester.element(light)).brightness, Brightness.light);
     await tapVisible(tester, find.text('English').first);
     expect(find.text('Settings'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -201,15 +241,21 @@ void main() {
       expect(back, findsOneWidget);
       expect(displayTwo, findsNothing);
       expect(find.text('Display 2'), findsOneWidget);
-      expect(tester.widget<TextField>(code).controller!.text, '0xE1');
-      expect(tester.widget<TextField>(value).controller!.text, '0x32');
+      expect(tester.widget<TextBox>(code).controller!.text, '0xE1');
+      expect(tester.widget<TextBox>(value).controller!.text, '0x32');
 
       await tester.binding.setSurfaceSize(const Size(920, 720));
       await tester.pumpAndSettle();
       expect(displayTwo, findsOneWidget);
-      expect(tester.widget<M3EListItem>(displayTwo).selected, isTrue);
-      expect(tester.widget<TextField>(code).controller!.text, '0xE1');
-      expect(tester.widget<TextField>(value).controller!.text, '0x32');
+      final pane = tester
+          .widget<NavigationView>(find.byType(NavigationView))
+          .pane!;
+      expect(
+        pane.selectedItem.title?.key,
+        const ValueKey('monitor-list-item-2-20'),
+      );
+      expect(tester.widget<TextBox>(code).controller!.text, '0xE1');
+      expect(tester.widget<TextBox>(value).controller!.text, '0x32');
       expect(tester.takeException(), isNull);
     },
   );
@@ -274,13 +320,13 @@ void main() {
     await tester.enterText(value, '881');
     await tap(displayTwo);
     await tap(find.text('Diagnostics'));
-    expect(tester.widget<TextField>(value).controller!.text, isEmpty);
+    expect(tester.widget<TextBox>(value).controller!.text, isEmpty);
     await tap(find.byKey(const ValueKey('monitor-list-item-1-10')));
     expect(value, findsOneWidget);
-    expect(tester.widget<TextField>(value).controller!.text, '881');
+    expect(tester.widget<TextBox>(value).controller!.text, '881');
     await tap(find.text('Rescan displays'));
     await tap(find.text('Diagnostics'));
-    expect(tester.widget<TextField>(value).controller!.text, isEmpty);
+    expect(tester.widget<TextBox>(value).controller!.text, isEmpty);
   });
 
   testWidgets('navigates every task with a full scalar feature set', (
@@ -324,8 +370,8 @@ void main() {
     await tester.ensureVisible(inspect);
     await tester.tap(inspect);
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(code).controller!.text, '0x10');
-    expect(tester.widget<TextField>(value).controller!.text, isEmpty);
+    expect(tester.widget<TextBox>(code).controller!.text, '0x10');
+    expect(tester.widget<TextBox>(value).controller!.text, isEmpty);
   });
 
   testWidgets('uses keyboard shortcuts and the device menu to reach tasks', (
@@ -383,7 +429,7 @@ void main() {
       1280,
       onWrite: (h, c, v) => writes.add((h, c, v)),
     );
-    final slider = find.byType(M3ESlider).first;
+    final slider = find.byType(Slider).first;
     final bounds = tester.getRect(slider);
     await tester.tapAt(bounds.centerRight - Offset(bounds.width * .15, 0));
     await tester.pumpAndSettle();
@@ -406,7 +452,7 @@ void main() {
     await cancelled.cancel();
     await tester.pumpAndSettle();
     expect(writes, isEmpty);
-    expect(tester.widget<M3ESlider>(slider).value, 42);
+    expect(tester.widget<Slider>(slider).value, 42);
   });
 
   testWidgets(
@@ -493,7 +539,7 @@ void main() {
       expect(identities.single.method, 'identify');
       expect(identities.single.arguments, [2, '#2  Display 2']);
       reads.clear();
-      await tester.tap(find.byType(DropdownButton<int>).first);
+      await tester.tap(find.byType(ComboBox<int>).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('HDMI-2').last);
       await tester.pumpAndSettle();

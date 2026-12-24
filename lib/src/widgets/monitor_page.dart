@@ -330,7 +330,7 @@ class _ProbeToolbar extends HookConsumerWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                force ? t('C · 强制模式', 'C · Force') : t('B · 探测模式', 'B · Probe'),
+                force ? t('强制模式', 'Force mode') : t('探测模式', 'Probe mode'),
                 style: theme.typography.bodyStrong,
               ),
               Tooltip(

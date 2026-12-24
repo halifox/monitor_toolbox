@@ -126,7 +126,7 @@ void main() {
     expect(find.byType(Slider), findsOneWidget);
   });
 
-  testWidgets('one page per display with global B and C preferences', (
+  testWidgets('one page per display with global probe and force preferences', (
     tester,
   ) async {
     await showWorkspace(tester, 1280);
@@ -134,8 +134,8 @@ void main() {
     expect(find.text('Picture'), findsNothing);
     await tapVisible(tester, find.text('Settings'));
     await tapVisible(tester, find.text('Developer mode'));
-    expect(find.text('B · Probe'), findsOneWidget);
-    await tapVisible(tester, find.text('C · Force'));
+    expect(find.text('Probe mode'), findsOneWidget);
+    await tapVisible(tester, find.text('Force mode'));
     await tapVisible(tester, displayTwo);
     expect(find.text('Probe all'), findsOneWidget);
     await tapVisible(tester, find.text('Probe all'));

@@ -15,11 +15,15 @@ import '../backend/display_backend.dart';
 import '../api/vcp_feature.dart';
 import '../domain/diagnostic_report.dart' as report;
 import '../domain/display_profile.dart';
+import '../domain/profile_application.dart';
 import '../diagnostics/diagnostic_runner.dart';
 import '../providers.dart';
 import '../providers/profile_providers.dart';
+import '../providers/scene_triggers.dart';
+import '../providers/settings_provider.dart';
 import '../report/report_exporter.dart';
 import 'screen_test_view.dart';
+import 'windows_display_page.dart';
 
 typedef _MonitorId = ({int logical, int? physical});
 typedef _MonitorEntry = ({_MonitorId id, String name, String subtitle});
@@ -36,6 +40,8 @@ class ToolboxShell extends HookConsumerWidget {
     final generation = useState(0);
     final diagnosticGeneration = useRef(0);
     final backend = ref.watch(displayBackendProvider);
+    final sceneStatus = useState<List<String>>(const []);
+    final checkScenes = useRef<Future<void> Function()?>(null);
     final t = context.tr;
 
     void scan() {
@@ -59,10 +65,14 @@ class ToolboxShell extends HookConsumerWidget {
       ref.invalidate(feedbackProvider);
       ref.invalidate(historyProvider);
       ref.invalidate(statusProvider);
+      ref.invalidate(lastBackendWriteProvider);
       ref.invalidate(monitorPageStorageProvider);
 
       ref.invalidate(physicalMonitorsProvider);
       ref.invalidate(logicalMonitorsProvider);
+      ref.read(displaySessionProvider).finishTopologyChange();
+      final check = checkScenes.value;
+      if (check != null) unawaited(check());
     }
 
     useEffect(() {
@@ -71,6 +81,8 @@ class ToolboxShell extends HookConsumerWidget {
       channel.setMethodCallHandler((call) async {
         if (call.method == 'changed') {
           diagnosticGeneration.value++;
+          // A topology change can invalidate handles before the rescan runs.
+          ref.read(displaySessionProvider).beginTopologyChange();
           debounce?.cancel();
           debounce = Timer(const Duration(milliseconds: 350), scan);
         }
@@ -80,6 +92,161 @@ class ToolboxShell extends HookConsumerWidget {
         channel.setMethodCallHandler(null);
       };
     }, const []);
+    useEffect(() {
+      final triggers = SceneTriggers();
+      var running = false;
+      var queued = false;
+      Future<void> check() async {
+        if (!context.mounted) return;
+        if (running) {
+          queued = true;
+          return;
+        }
+        running = true;
+        try {
+          final profiles = await ref.read(profilesProvider.future);
+          if (!context.mounted) return;
+          final active = ref.read(displaySessionProvider).capture();
+          await triggers.check(
+            backend: backend,
+            profiles: profiles,
+            now: DateTime.now(),
+            isCurrent: () => context.mounted && active(),
+            report: (results) {
+              if (context.mounted) sceneStatus.value = results;
+            },
+          );
+        } catch (error) {
+          if (context.mounted) sceneStatus.value = [error.toString()];
+        } finally {
+          running = false;
+          if (queued) {
+            queued = false;
+            unawaited(check());
+          }
+        }
+      }
+
+      final timer = Timer.periodic(const Duration(seconds: 5), (_) => check());
+      checkScenes.value = check;
+      return () {
+        timer.cancel();
+        checkScenes.value = null;
+      };
+    }, [backend]);
+    useEffect(() {
+      const channel = MethodChannel('monitor_toolbox/desktop');
+      var applying = false;
+      channel.setMethodCallHandler((call) async {
+        if (applying || !context.mounted) return;
+        applying = true;
+        final active = ref.read(displaySessionProvider).capture();
+        bool isCurrent() => context.mounted && active();
+        try {
+          final devices = await backend.enumerateDevices();
+          if (!isCurrent()) return;
+          final selected =
+              devices
+                  .where(
+                    (device) =>
+                        device.physicalHandle == selectedId.value?.physical,
+                  )
+                  .firstOrNull ??
+              devices.firstOrNull;
+          final messages = <String>[];
+          if (call.method == 'favorite') {
+            final id = ref.read(toolboxSettingsProvider).favoriteProfileId;
+            final profiles = await ref.read(profilesProvider.future);
+            if (!isCurrent()) return;
+            final profile = profiles.where((item) => item.id == id).firstOrNull;
+            if (profile == null) {
+              messages.add(
+                t(
+                  '请在配置页收藏一个配置或场景。',
+                  'Mark a profile or scene as favorite on the Profiles page.',
+                ),
+              );
+            } else if (profile.isScene) {
+              messages.addAll(
+                await applyScene(
+                  backend,
+                  profile,
+                  devices,
+                  isCurrent: isCurrent,
+                ),
+              );
+            } else {
+              final target = profile.deviceIds.isEmpty
+                  ? selected
+                  : uniqueProfileTarget(devices, profile.deviceIds.first);
+              if (target == null) {
+                messages.add(t('配置目标不可用', 'Profile target unavailable'));
+              } else {
+                final results = await applyProfileControls(
+                  backend,
+                  target,
+                  profile.features,
+                  isCurrent: isCurrent,
+                );
+                messages.addAll(results.values.map((result) => result.message));
+              }
+            }
+          } else {
+            final targets = call.method.startsWith('selected')
+                ? [?selected]
+                : devices;
+            final direction = call.method.endsWith('Up') ? 1 : -1;
+            for (final target in targets) {
+              if (!isCurrent()) break;
+              try {
+                final current = await backend.readFeature(target, 0x10);
+                if (!isCurrent()) break;
+                final maximum = current.maximumValue;
+                if (maximum <= 0) throw StateError('Invalid brightness range');
+                final step = (maximum / 10).ceil();
+                final value = (current.currentValue + direction * step).clamp(
+                  0,
+                  maximum,
+                );
+                final result = await backend.writeFeature(
+                  target,
+                  0x10,
+                  value,
+                  maximum: maximum,
+                );
+                messages.add('${target.displayName} · ${result.message}');
+              } catch (error) {
+                messages.add('${target.displayName} · $error');
+              }
+            }
+          }
+          if (isCurrent()) {
+            sceneStatus.value = messages.isEmpty
+                ? [t('没有可调节的显示器', 'No controllable display')]
+                : messages;
+          }
+        } catch (error) {
+          if (isCurrent()) sceneStatus.value = [error.toString()];
+        } finally {
+          applying = false;
+        }
+      });
+      Future<void> register() async {
+        try {
+          final ok = await channel.invokeMethod<bool>('enableHotkeys');
+          if (ok == false && context.mounted) {
+            sceneStatus.value = [
+              t('全局热键被占用', 'Global hotkeys are unavailable'),
+            ];
+          }
+        } on MissingPluginException {
+          // Widget previews have no Windows runner.
+        }
+      }
+
+      unawaited(register());
+      return () => channel.setMethodCallHandler(null);
+    }, [backend]);
     final scanLabel = t('重新扫描显示器', 'Rescan displays');
     final settingsLabel = t('设置', 'Settings');
     Widget empty(String title) => Center(
@@ -261,7 +428,13 @@ class ToolboxShell extends HookConsumerWidget {
           back: wide ? null : back,
           tools: [
             MenuFlyoutItem(
-              onPressed: () => open(const ScreenTestView()),
+              onPressed: () =>
+                  open(WindowsDisplayPage(logicalHandle: selected.id.logical)),
+              text: Text(t('Windows 显示模式', 'Windows display modes')),
+            ),
+            MenuFlyoutItem(
+              onPressed: () =>
+                  open(ScreenTestView(logicalHandle: selected.id.logical)),
               text: Text(t('屏幕测试', 'Screen tests')),
             ),
             MenuFlyoutItem(
@@ -273,7 +446,7 @@ class ToolboxShell extends HookConsumerWidget {
                       .read(monitorCapabilitiesProvider(device))
                       .value
                       ?.mccsVersion;
-                  for (var code = 0; code <= 255; code++) {
+                  for (final code in profileControlCodes) {
                     final key = featureValueProvider((
                       handle: device,
                       code: code,
@@ -294,42 +467,76 @@ class ToolboxShell extends HookConsumerWidget {
                     header: PageHeader(leading: backButton(context)),
                     content: Padding(
                       padding: const EdgeInsets.all(20),
-                      child: _ProfilesPage(selected.name, values),
+                      child: _ProfilesPage(
+                        selected.name,
+                        values,
+                        device,
+                        active,
+                        sceneStatus,
+                      ),
                     ),
                   ),
                 );
               },
               text: Text(t('配置文件', 'Profiles')),
             ),
-            if (device != null)
-              MenuFlyoutItem(
-                onPressed: () {
-                  if (!context.mounted || !active()) return;
-                  final revision = diagnosticGeneration.value;
-                  bool isCurrent() =>
-                      context.mounted && diagnosticGeneration.value == revision;
-                  final display = DisplayDevice(
-                    id: '$device',
-                    name: selected.name,
-                    logicalHandle: selected.id.logical,
-                    physicalHandle: device,
-                    connection: DisplayConnectionState.connected,
-                    backend: backend.kind,
-                  );
-                  final diagnostic = DiagnosticRunner(backend)
-                      .run(display, isCurrent: isCurrent);
-                  open(
-                    ScaffoldPage(
-                      header: PageHeader(leading: backButton(context)),
-                      content: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: _DiagnosticPage(diagnostic: diagnostic),
+            MenuFlyoutItem(
+              onPressed: () {
+                if (!context.mounted || !active()) return;
+                final revision = diagnosticGeneration.value;
+                bool isCurrent() =>
+                    context.mounted && diagnosticGeneration.value == revision;
+                final display = DisplayDevice(
+                  id: '$device',
+                  name: selected.name,
+                  logicalHandle: selected.id.logical,
+                  physicalHandle: device ?? 0,
+                  connection: DisplayConnectionState.connected,
+                  backend: backend.kind,
+                );
+                Future<report.DiagnosticReport> run() async {
+                  if (!isCurrent()) {
+                    throw StateError(
+                      t(
+                        '显示器已变化，请重新打开诊断。',
+                        'Display changed. Reopen diagnostics to select it again.',
                       ),
-                    ),
+                    );
+                  }
+                  if (device != null) {
+                    ref.invalidate(monitorCapabilitiesProvider(device));
+                    ref.invalidate(monitorTimingProvider(device));
+                    ref.invalidate(
+                      featureValueProvider((handle: device, code: 0x10)),
+                    );
+                  }
+                  ref.invalidate(monitorEdidProvider(display.logicalHandle));
+                  final directWrite = device == null
+                      ? ''
+                      : ref.read(statusProvider(device));
+                  final backendWrite = device == null
+                      ? null
+                      : ref.read(lastBackendWriteProvider(device)).value;
+                  return DiagnosticRunner(backend).run(
+                    display,
+                    isCurrent: isCurrent,
+                    lastWrite: directWrite,
+                    lastBackendWrite: backendWrite,
                   );
-                },
-                text: Text(t('诊断报告', 'Diagnostic report')),
-              ),
+                }
+
+                open(
+                  ScaffoldPage(
+                    header: PageHeader(leading: backButton(context)),
+                    content: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: _DiagnosticPage(run: run),
+                    ),
+                  ),
+                );
+              },
+              text: Text(t('诊断报告', 'Diagnostic report')),
+            ),
           ],
         );
         final detail = KeyedSubtree(
@@ -604,21 +811,31 @@ class _DeviceHeader extends ConsumerWidget {
   }
 }
 
-class _DiagnosticPage extends StatelessWidget {
-  const _DiagnosticPage({required this.diagnostic});
-  final Future<report.DiagnosticReport> diagnostic;
+class _DiagnosticPage extends HookWidget {
+  const _DiagnosticPage({required this.run});
+  final Future<report.DiagnosticReport> Function() run;
   @override
   Widget build(BuildContext context) {
     final exporter = const ReportExporter();
+    final attempt = useState(0);
+    final diagnostic = useMemoized(
+      () => Future<report.DiagnosticReport>.microtask(run),
+      [attempt.value],
+    );
+    final previous = useRef<report.DiagnosticReport?>(null);
     return SingleChildScrollView(
       child: FutureBuilder<report.DiagnosticReport>(
         future: diagnostic,
         builder: (context, snapshot) {
-          if (snapshot.hasError) return Text('${snapshot.error}');
-          if (!snapshot.hasData) {
+          if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: ProgressRing());
           }
-          final diagnostic = snapshot.data!;
+          final current = snapshot.data;
+          final before = previous.value;
+          final oldChecks = {
+            for (final check in before?.checks ?? <report.DiagnosticCheck>[])
+              check.id: check,
+          };
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -627,15 +844,38 @@ class _DiagnosticPage extends StatelessWidget {
                 style: FluentTheme.of(context).typography.title,
               ),
               const SizedBox(height: 16),
-              Text(diagnostic.toText()),
+              if (snapshot.hasError) Text('${snapshot.error}'),
+              if (current != null)
+                for (final check in current.checks)
+                  ListTile(
+                    title: Text('[${check.level.name}] ${check.title}'),
+                    subtitle: Text(
+                      [
+                        check.message,
+                        ?check.details,
+                        if (oldChecks[check.id] case final old?)
+                          if (old.level != check.level ||
+                              old.message != check.message)
+                            '${context.tr('上次', 'Previous')} · [${old.level.name}] ${old.message}',
+                      ].join('\n'),
+                    ),
+                  ),
               const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () => Clipboard.setData(
-                  ClipboardData(text: exporter.json(diagnostic)),
-                ),
-
-                child: Text(context.tr('复制 JSON 报告', 'Copy JSON report')),
+              Button(
+                onPressed: () {
+                  if (current != null) previous.value = current;
+                  attempt.value++;
+                },
+                child: Text(context.tr('重新检测', 'Run checks again')),
               ),
+              if (current != null)
+                FilledButton(
+                  onPressed: () => Clipboard.setData(
+                    ClipboardData(text: exporter.json(current)),
+                  ),
+
+                  child: Text(context.tr('复制 JSON 报告', 'Copy JSON report')),
+                ),
             ],
           );
         },
@@ -644,15 +884,229 @@ class _DiagnosticPage extends StatelessWidget {
   }
 }
 
-class _ProfilesPage extends ConsumerWidget {
-  const _ProfilesPage(this.displayName, this.values);
+class _ProfilesPage extends HookConsumerWidget {
+  const _ProfilesPage(
+    this.displayName,
+    this.values,
+    this.handle,
+    this.active,
+    this.sceneStatus,
+  );
   final String displayName;
   final Map<int, int> values;
+  final int? handle;
+  final bool Function() active;
+  final ValueNotifier<List<String>> sceneStatus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profiles = ref.watch(profilesProvider);
+    final favorite = ref.watch(
+      toolboxSettingsProvider.select((s) => s.favoriteProfileId),
+    );
     final t = context.tr;
+    final name = useTextEditingController(text: displayName);
+    useListenable(name);
+    useListenable(sceneStatus);
+    final busy = useState(false);
+    final available = profiles.hasValue && !busy.value;
+    final backend = ref.watch(displayBackendProvider);
+    final discovery = useMemoized(backend.enumerateDevices, [backend, handle]);
+    final devices = useFuture(discovery).data ?? const <DisplayDevice>[];
+    final target = devices
+        .where((device) => device.physicalHandle == handle)
+        .firstOrNull;
+    final deviceId = target?.persistentId;
+    final binding =
+        deviceId != null &&
+            uniqueProfileTarget(devices, deviceId)?.physicalHandle == handle
+        ? deviceId
+        : null;
+
+    Future<void> createScene(List<DisplayProfile> items) async {
+      final candidates = items
+          .where(
+            (item) =>
+                !item.isScene &&
+                item.deviceIds.length == 1 &&
+                item.features.isNotEmpty,
+          )
+          .toList();
+      final selected = <String, DisplayProfile>{};
+      String time = '';
+      bool reconnect = false;
+      final draft = await showDialog<DisplayProfile>(
+        context: context,
+        builder: (dialog) => StatefulBuilder(
+          builder: (context, update) {
+            final parts = time.trim().split(':');
+            final hour = parts.length == 2 ? int.tryParse(parts.first) : null;
+            final minute = parts.length == 2 ? int.tryParse(parts.last) : null;
+            final validTime =
+                hour != null &&
+                hour >= 0 &&
+                hour < 24 &&
+                minute != null &&
+                minute >= 0 &&
+                minute < 60;
+            return ContentDialog(
+              title: Text(t('创建场景', 'Create scene')),
+              content: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: [
+                    Text(
+                      t(
+                        '为每台显示器选择一个已保存的配置。',
+                        'Select one saved profile for each display.',
+                      ),
+                    ),
+                    for (final item in candidates)
+                      Checkbox(
+                        checked: selected[item.deviceIds.single] == item,
+                        content: Text(
+                          '${item.name} · ${item.deviceIds.single}',
+                        ),
+                        onChanged: (checked) => update(() {
+                          if (checked == true) {
+                            selected[item.deviceIds.single] = item;
+                          } else {
+                            selected.remove(item.deviceIds.single);
+                          }
+                        }),
+                      ),
+                    TextBox(
+                      placeholder: t(
+                        '每天触发时间（HH:MM，可留空）',
+                        'Daily time (HH:MM, optional)',
+                      ),
+                      onChanged: (value) => update(() => time = value),
+                    ),
+                    Checkbox(
+                      checked: reconnect,
+                      content: Text(t('重新连接时应用', 'Apply on reconnect')),
+                      onChanged: (checked) =>
+                          update(() => reconnect = checked == true),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                Button(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: Text(t('取消', 'Cancel')),
+                ),
+                FilledButton(
+                  onPressed:
+                      selected.isEmpty || (time.trim().isNotEmpty && !validTime)
+                      ? null
+                      : () => Navigator.pop(
+                          dialog,
+                          DisplayProfile(
+                            id: 'scene-${DateTime.now().microsecondsSinceEpoch}',
+                            name: name.text.trim(),
+                            version: 2,
+                            mode: 'scene',
+                            features: const {},
+                            deviceFeatures: selected.map(
+                              (id, item) => MapEntry(id, item.features),
+                            ),
+                            dailyMinute: validTime ? hour * 60 + minute : null,
+                            onReconnect: reconnect,
+                          ),
+                        ),
+                  child: Text(t('保存', 'Save')),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+      if (draft != null && context.mounted) {
+        await ref.read(profilesProvider.notifier).saveProfile(draft);
+      }
+    }
+
+    Future<void> runScene(DisplayProfile scene) async {
+      if (!active()) return;
+      busy.value = true;
+      try {
+        final results = await applyScene(
+          backend,
+          scene,
+          devices,
+          isCurrent: () => context.mounted && active(),
+        );
+        if (context.mounted) sceneStatus.value = [scene.name, ...results];
+      } finally {
+        if (context.mounted) busy.value = false;
+      }
+    }
+
+    Future<void> apply(DisplayProfile profile) async {
+      if (target == null || !active()) return;
+      final changes = profile.features.entries
+          .where((entry) => profileControlCodes.contains(entry.key))
+          .toList();
+      if (changes.isEmpty) return;
+      busy.value = true;
+      try {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => ContentDialog(
+            title: Text('${profile.name} · $displayName'),
+            content: Text(
+              changes
+                  .map(
+                    (entry) =>
+                        '0x${entry.key.toRadixString(16).toUpperCase()} → ${entry.value}',
+                  )
+                  .join('\n'),
+            ),
+            actions: [
+              Button(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(t('取消', 'Cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(t('应用', 'Apply')),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !context.mounted || !active()) return;
+        final feedback = await applyProfileControls(
+          backend,
+          target,
+          profile.features,
+          isCurrent: () => context.mounted && active(),
+        );
+        final results = [
+          for (final entry in feedback.entries)
+            '0x${entry.key.toRadixString(16).toUpperCase()} · ${entry.value.message}${entry.value.error == null ? '' : ' · ${entry.value.error}'}',
+        ];
+        if (!context.mounted) return;
+        if (!active()) results.add(t('显示器连接已改变', 'Display connection changed'));
+        await showDialog<void>(
+          context: context,
+          builder: (dialog) => ContentDialog(
+            title: Text(t('应用结果', 'Application results')),
+            content: Text(results.join('\n')),
+            actions: [
+              Button(
+                onPressed: () => Navigator.pop(dialog),
+                child: Text(t('关闭', 'Close')),
+              ),
+            ],
+          ),
+        );
+      } finally {
+        if (context.mounted) busy.value = false;
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -661,23 +1115,39 @@ class _ProfilesPage extends ConsumerWidget {
           style: FluentTheme.of(context).typography.title,
         ),
         const SizedBox(height: 12),
+        TextBox(controller: name, placeholder: t('配置名称', 'Profile name')),
+        const SizedBox(height: 8),
         FilledButton(
-          onPressed: values.isEmpty
+          onPressed: !available || values.isEmpty || name.text.trim().isEmpty
               ? null
               : () => ref
                     .read(profilesProvider.notifier)
                     .saveProfile(
                       DisplayProfile(
                         id: 'profile-${DateTime.now().microsecondsSinceEpoch}',
-                        name: displayName,
+                        name: name.text.trim(),
                         version: 1,
                         features: values,
+                        deviceIds: [?binding],
                       ),
                     ),
 
           child: Text(t('保存已读取的设置', 'Save last read settings')),
         ),
         const SizedBox(height: 12),
+        Button(
+          onPressed: available && name.text.trim().isNotEmpty
+              ? () => createScene(profiles.requireValue)
+              : null,
+          child: Text(t('创建多屏场景', 'Create multi-display scene')),
+        ),
+        if (sceneStatus.value.isNotEmpty)
+          SizedBox(
+            height: 90,
+            child: SingleChildScrollView(
+              child: Text(sceneStatus.value.join('\n')),
+            ),
+          ),
         Expanded(
           child: profiles.when(
             loading: () => const Center(child: ProgressRing()),
@@ -690,20 +1160,52 @@ class _ProfilesPage extends ConsumerWidget {
                 return ListTile(
                   title: Text(item.name),
                   subtitle: Text(
-                    '${item.features.length} ${t("项控制", "controls")} · ${item.mode}',
+                    item.isScene
+                        ? '${item.deviceFeatures.length} ${t('台显示器', 'displays')}'
+                        : '${item.features.length} ${t("项控制", "controls")} · ${item.mode}',
                   ),
-                  trailing: IconButton(
-                    icon: Tooltip(
-                      message: t('删除配置文件', 'Delete profile'),
-                      child: const WindowsIcon(WindowsIcons.delete),
-                    ),
-                    onPressed: () => ref
-                        .read(profilesProvider.notifier)
-                        .deleteProfile(item.id),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Button(
+                        onPressed: !available
+                            ? null
+                            : () => ref
+                                  .read(toolboxSettingsProvider.notifier)
+                                  .update(
+                                    (settings) => settings.copyWith(
+                                      favoriteProfileId: favorite == item.id
+                                          ? ''
+                                          : item.id,
+                                    ),
+                                  ),
+                        child: Text(
+                          favorite == item.id
+                              ? t('取消收藏', 'Unfavorite')
+                              : t('收藏', 'Favorite'),
+                        ),
+                      ),
+                      IconButton(
+                        icon: Tooltip(
+                          message: t('删除配置文件', 'Delete profile'),
+                          child: const WindowsIcon(WindowsIcons.delete),
+                        ),
+                        onPressed: available
+                            ? () => ref
+                                  .read(profilesProvider.notifier)
+                                  .deleteProfile(item.id)
+                            : null,
+                      ),
+                    ],
                   ),
-                  onPressed: () => ref
-                      .read(profilesProvider.notifier)
-                      .duplicateProfile(item.id),
+                  onPressed: item.isScene
+                      ? (available ? () => runScene(item) : null)
+                      : available &&
+                            target != null &&
+                            (item.deviceIds.isEmpty ||
+                                item.deviceIds.contains(binding))
+                      ? () => apply(item)
+                      : null,
                 );
               },
             ),

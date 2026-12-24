@@ -9,7 +9,15 @@ enum BackendKind { windows }
 
 enum DisplayConnectionState { connected, disconnected, reconnecting }
 
-enum DisplayOperationStatus { confirmed, sent, failed, unsupported, cancelled }
+enum DisplayOperationStatus {
+  confirmed,
+  sent,
+  mismatch,
+  readFailed,
+  failed,
+  unsupported,
+  cancelled,
+}
 
 class DisplayDevice {
   const DisplayDevice({
@@ -33,6 +41,15 @@ class DisplayDevice {
   final EdidInfo? edid;
 
   String get displayName => alias?.trim().isNotEmpty == true ? alias! : name;
+
+  /// Stable across enumeration sessions when the monitor supplies a serial.
+  String? get persistentId {
+    final identity = edid;
+    if (identity == null) return null;
+    final serial = identity.serialNumber.trim().toUpperCase();
+    if (serial.isEmpty || serial == '0' || serial == '1') return null;
+    return '${identity.productCode}:$serial';
+  }
 
   DisplayDevice withAlias(String? value) => DisplayDevice(
     id: id,

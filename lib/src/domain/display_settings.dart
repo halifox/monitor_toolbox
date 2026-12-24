@@ -15,6 +15,7 @@ class ToolboxSettings {
     this.autoReadAfterWrite = true,
     this.confirmation = ConfirmationPolicy.dangerousOnly,
     this.hideSensitiveReportData = true,
+    this.favoriteProfileId = '',
   });
 
   VcpControlMode get mode => !developer
@@ -31,6 +32,7 @@ class ToolboxSettings {
   final bool autoReadAfterWrite;
   final ConfirmationPolicy confirmation;
   final bool hideSensitiveReportData;
+  final String favoriteProfileId;
 
   ToolboxSettings copyWith({
     bool? developer,
@@ -42,6 +44,7 @@ class ToolboxSettings {
     bool? autoReadAfterWrite,
     ConfirmationPolicy? confirmation,
     bool? hideSensitiveReportData,
+    String? favoriteProfileId,
   }) => ToolboxSettings(
     developer: developer ?? this.developer,
     force: force ?? this.force,
@@ -54,5 +57,6 @@ class ToolboxSettings {
     confirmation: confirmation ?? this.confirmation,
     hideSensitiveReportData:
         hideSensitiveReportData ?? this.hideSensitiveReportData,
+    favoriteProfileId: favoriteProfileId ?? this.favoriteProfileId,
   );
 }

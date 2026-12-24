@@ -8,6 +8,10 @@ enum ScreenTestPattern {
   gradient,
   checkerboard,
   pixelGrid,
+  nearBlack,
+  nearWhite,
+  text,
+  motion,
 }
 
 class ScreenTestDefinition {
@@ -43,4 +47,14 @@ const screenTests = <ScreenTestDefinition>[
     pattern: ScreenTestPattern.pixelGrid,
     label: 'Pixel grid',
   ),
+  ScreenTestDefinition(
+    pattern: ScreenTestPattern.nearBlack,
+    label: 'Near black',
+  ),
+  ScreenTestDefinition(
+    pattern: ScreenTestPattern.nearWhite,
+    label: 'Near white',
+  ),
+  ScreenTestDefinition(pattern: ScreenTestPattern.text, label: 'Text clarity'),
+  ScreenTestDefinition(pattern: ScreenTestPattern.motion, label: 'Motion'),
 ];

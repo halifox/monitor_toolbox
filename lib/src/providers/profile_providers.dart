@@ -13,28 +13,35 @@ final profilesProvider =
     );
 
 class ProfilesController extends AsyncNotifier<List<DisplayProfile>> {
+  Future<void> _pending = Future.value();
+
   @override
   Future<List<DisplayProfile>> build() => ref.read(profileStoreProvider).load();
 
-  Future<void> saveProfile(DisplayProfile profile) async {
-    final current = [...(state.asData?.value ?? const <DisplayProfile>[])];
+  Future<void> _mutate(void Function(List<DisplayProfile>) update) {
+    final result = _pending.then((_) async {
+      if (!ref.mounted) return;
+      final current = [...await future];
+      if (!ref.mounted) return;
+      update(current);
+      await ref.read(profileStoreProvider).save(current);
+      if (ref.mounted) state = AsyncData(current);
+    });
+    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
+  }
+
+  Future<void> saveProfile(DisplayProfile profile) => _mutate((current) {
     final index = current.indexWhere((item) => item.id == profile.id);
     if (index == -1) {
       current.add(profile);
     } else {
       current[index] = profile;
     }
-    state = const AsyncLoading();
-    await ref.read(profileStoreProvider).save(current);
-    state = AsyncData(current);
-  }
+  });
 
-  Future<void> deleteProfile(String id) async {
-    final current = [...(state.asData?.value ?? const <DisplayProfile>[])]
-      ..removeWhere((item) => item.id == id);
-    await ref.read(profileStoreProvider).save(current);
-    state = AsyncData(current);
-  }
+  Future<void> deleteProfile(String id) =>
+      _mutate((current) => current.removeWhere((item) => item.id == id));
 
   Future<void> duplicateProfile(String id) async {
     final source = (state.asData?.value ?? const <DisplayProfile>[])
@@ -49,6 +56,7 @@ class ProfilesController extends AsyncNotifier<List<DisplayProfile>> {
         features: Map<int, int>.from(source.features),
         deviceIds: [...source.deviceIds],
         mode: source.mode,
+        deviceFeatures: source.deviceFeatures,
       ),
     );
   }
@@ -66,6 +74,9 @@ class ProfilesController extends AsyncNotifier<List<DisplayProfile>> {
         features: source.features,
         deviceIds: source.deviceIds,
         mode: source.mode,
+        deviceFeatures: source.deviceFeatures,
+        dailyMinute: source.dailyMinute,
+        onReconnect: source.onReconnect,
       ),
     );
   }

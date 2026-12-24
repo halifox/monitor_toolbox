@@ -43,6 +43,42 @@ void main() {
     );
   });
 
+  test('diagnoses a Windows display without a physical handle', () async {
+    const logicalOnly = DisplayDevice(
+      id: 'logical',
+      name: 'Logical display',
+      logicalHandle: 1,
+      physicalHandle: 0,
+      connection: DisplayConnectionState.connected,
+      backend: BackendKind.windows,
+    );
+    final result = await DiagnosticRunner(
+      backend(readCapabilities: (_) async => fail('Unexpected DDC read')),
+    ).run(logicalOnly);
+    expect(result.checks.map((check) => check.id), [
+      'connection',
+      'physical-handle',
+      'edid',
+    ]);
+    expect(result.checks[1].level.name, 'warning');
+  });
+
+  test('reports a backend readback mismatch as a diagnostic failure', () async {
+    final report = await DiagnosticRunner(backend()).run(
+      device,
+      lastBackendWrite: const DisplayOperationResult(
+        status: DisplayOperationStatus.mismatch,
+        message: 'Sent, readback differs',
+        actualValue: 50,
+      ),
+    );
+    final write = report.checks.singleWhere(
+      (check) => check.id == 'last-backend-write',
+    );
+    expect(write.level.name, 'failure');
+    expect(write.message, 'Sent, readback differs');
+  });
+
   test(
     'disconnect during capabilities skips subsequent diagnostic reads',
     () async {

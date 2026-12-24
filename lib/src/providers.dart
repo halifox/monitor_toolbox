@@ -17,7 +17,13 @@ import 'api/edid_info.dart';
 import 'api/monitor_request_queue.dart';
 import 'api/monitor_edid.dart';
 import 'api/vcp_feature.dart';
+import 'api/windows_ddc_mutex.dart';
 import 'backend/display_backend.dart' as backend;
+
+// Isolates have their own debugPrint callback. Keep release CLI stdout JSON-only.
+void _logMonitor(String message) {
+  if (kDebugMode) debugPrint(message);
+}
 
 final logicalMonitorsProvider = Provider<List<int>>(logicalMonitors);
 
@@ -26,6 +32,16 @@ final logicalMonitorsProvider = Provider<List<int>>(logicalMonitors);
 final displayBackendProvider = Provider<backend.DisplayBackend>(
   _WindowsDisplayBackend.new,
 );
+
+final lastBackendWriteProvider =
+    Provider.family<ValueNotifier<backend.DisplayOperationResult?>, int>((
+      ref,
+      _,
+    ) {
+      final feedback = ValueNotifier<backend.DisplayOperationResult?>(null);
+      ref.onDispose(feedback.dispose);
+      return feedback;
+    });
 
 class _WindowsDisplayBackend implements backend.DisplayBackend {
   const _WindowsDisplayBackend(this.ref);
@@ -54,7 +70,7 @@ class _WindowsDisplayBackend implements backend.DisplayBackend {
             physicalHandle: physical,
             connection: backend.DisplayConnectionState.connected,
             backend: backend.BackendKind.windows,
-            edid: edid,
+            edid: handles.length == 1 ? edid : null,
           ),
         );
       }
@@ -84,6 +100,17 @@ class _WindowsDisplayBackend implements backend.DisplayBackend {
     int value, {
     int? maximum,
   }) async {
+    final active = ref.read(displaySessionProvider).capture();
+    backend.DisplayOperationResult finish(
+      backend.DisplayOperationResult result,
+    ) {
+      if (active() && ref.mounted) {
+        ref.read(lastBackendWriteProvider(device.physicalHandle)).value =
+            result;
+      }
+      return result;
+    }
+
     try {
       final result = await ref.read(writeVcpProvider)(
         device.physicalHandle,
@@ -91,26 +118,36 @@ class _WindowsDisplayBackend implements backend.DisplayBackend {
         value,
         maximum: maximum,
       );
-      return backend.DisplayOperationResult(
-        status: result.outcome == WriteOutcome.confirmed
-            ? backend.DisplayOperationStatus.confirmed
-            : backend.DisplayOperationStatus.sent,
-        message: switch (result.outcome) {
-          WriteOutcome.confirmed => 'Value confirmed',
-          WriteOutcome.sent => 'Sent, unverified',
-          WriteOutcome.mismatch => 'Sent, readback differs',
-          WriteOutcome.readFailed => 'Sent, readback failed',
-        },
-        actualValue: result.actual,
-        error: result.error,
+      return finish(
+        backend.DisplayOperationResult(
+          status: switch (result.outcome) {
+            WriteOutcome.confirmed => backend.DisplayOperationStatus.confirmed,
+            WriteOutcome.sent => backend.DisplayOperationStatus.sent,
+            WriteOutcome.mismatch => backend.DisplayOperationStatus.mismatch,
+            WriteOutcome.readFailed =>
+              backend.DisplayOperationStatus.readFailed,
+          },
+          message: switch (result.outcome) {
+            WriteOutcome.confirmed => 'Value confirmed',
+            WriteOutcome.sent => 'Sent, unverified',
+            WriteOutcome.mismatch => 'Sent, readback differs',
+            WriteOutcome.readFailed => 'Sent, readback failed',
+          },
+          actualValue: result.actual,
+          error: result.error,
+        ),
       );
     } catch (error) {
-      return backend.DisplayOperationResult(
-        status: error is UnsupportedError
-            ? backend.DisplayOperationStatus.unsupported
-            : backend.DisplayOperationStatus.failed,
-        message: 'Windows write failed',
-        error: error,
+      return finish(
+        backend.DisplayOperationResult(
+          status: !active()
+              ? backend.DisplayOperationStatus.cancelled
+              : error is UnsupportedError
+              ? backend.DisplayOperationStatus.unsupported
+              : backend.DisplayOperationStatus.failed,
+          message: 'Windows write failed',
+          error: error,
+        ),
       );
     }
   }
@@ -171,10 +208,19 @@ final monitorIoProvider = Provider(
 // Capture the generation at submission, then check again inside the queue.
 class DisplaySession {
   int _generation = 0;
+  bool _changing = false;
   void end() => _generation++;
+  void beginTopologyChange() {
+    end();
+    _changing = true;
+  }
+
+  void finishTopologyChange() => _changing = false;
+
   bool Function() capture() {
     final current = _generation;
-    return () => current == _generation;
+    final available = !_changing;
+    return () => available && !_changing && current == _generation;
   }
 }
 
@@ -240,7 +286,10 @@ final monitorTimingProvider = FutureProvider.autoDispose
       return _runMonitorRequest(ref, handle, () => io.timing(handle));
     }, retry: (_, _) => null);
 
-Future<MonitorTiming> _readTiming(int handle) => Isolate.run(
+Future<T> _runWindowsDdc<T>(T Function() transaction) =>
+    Isolate.run(() => withWindowsDdcMutex(transaction));
+
+Future<MonitorTiming> _readTiming(int handle) => _runWindowsDdc(
   () => using((arena) {
     final report = arena<McTimingReport>();
     if (getTimingReport(handle, report) == 0) {
@@ -550,7 +599,7 @@ final monitorEdidProvider = FutureProvider.family<EdidInfo?, int>(monitorEdid);
 ///
 /// 返回值: 逻辑监视器句柄（HMONITOR）列表
 List<int> logicalMonitors(Ref ref) {
-  debugPrint('[Provider] logicalMonitors: 开始枚举逻辑监视器');
+  _logMonitor('[Provider] logicalMonitors: 开始枚举逻辑监视器');
   final List<int> localMonitors = [];
   final callable = ffi.NativeCallable<MonitorEnumProcNative>.isolateLocal((
     int hMonitor,
@@ -558,7 +607,7 @@ List<int> logicalMonitors(Ref ref) {
     ffi.Pointer<Rect> lprcMonitor,
     int dwData,
   ) {
-    debugPrint(
+    _logMonitor(
       '[Provider] logicalMonitors: 发现监视器句柄 0x${hMonitor.toRadixString(16)}',
     );
     using((arena) {
@@ -577,14 +626,14 @@ List<int> logicalMonitors(Ref ref) {
         callable.nativeFunction;
     final int result = enumDisplayMonitors(0, ffi.nullptr, ptr, 0);
     if (result == 0) {
-      debugPrint(
+      _logMonitor(
         '[Provider] logicalMonitors: 枚举失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
         'Failed to enumerate display monitors, Win32 error ${getLastError()}.',
       );
     }
-    debugPrint(
+    _logMonitor(
       '[Provider] logicalMonitors: 枚举完成, 共找到 ${localMonitors.length} 个监视器',
     );
   } finally {
@@ -607,7 +656,7 @@ List<int> logicalMonitors(Ref ref) {
 ///
 /// 异常: 如果获取失败则抛出 StateError
 List<int> physicalMonitors(Ref ref, int hMonitor) {
-  debugPrint(
+  _logMonitor(
     '[Provider] physicalMonitors: 开始获取物理监视器, hMonitor=0x${hMonitor.toRadixString(16)}',
   );
   return using((arena) {
@@ -617,7 +666,7 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
       countPointer,
     );
     if (countResult == 0) {
-      debugPrint(
+      _logMonitor(
         '[Provider] physicalMonitors: 获取物理监视器数量失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
@@ -625,7 +674,7 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
       );
     }
     final int count = countPointer.value;
-    debugPrint('[Provider] physicalMonitors: 物理监视器数量 = $count');
+    _logMonitor('[Provider] physicalMonitors: 物理监视器数量 = $count');
     if (count == 0) {
       return const [];
     }
@@ -638,7 +687,7 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
       physicalArray,
     );
     if (getResult == 0) {
-      debugPrint(
+      _logMonitor(
         '[Provider] physicalMonitors: 获取物理监视器信息失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
@@ -649,7 +698,7 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
     final List<int> handles = <int>[];
     for (int index = 0; index < count; index++) {
       final PhysicalMonitor raw = (physicalArray + index).ref;
-      debugPrint(
+      _logMonitor(
         '[Provider] physicalMonitors: 物理监视器[$index] 句柄 = 0x${raw.hPhysicalMonitor.toRadixString(16)}',
       );
       handles.add(raw.hPhysicalMonitor);
@@ -661,7 +710,7 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
         unawaited(
           queues.close(handle, () {
             if (destroyPhysicalMonitor(handle) == 0) {
-              debugPrint(
+              _logMonitor(
                 '[Provider] physicalMonitors: 释放物理监视器句柄失败, Win32 错误 ${getLastError()}',
               );
             }
@@ -669,7 +718,7 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
         );
       }
     });
-    debugPrint(
+    _logMonitor(
       '[Provider] physicalMonitors: 完成, 返回 ${monitorHandles.length} 个物理监视器句柄',
     );
     return monitorHandles;
@@ -689,7 +738,7 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
 ///
 /// 异常: 如果获取失败则抛出 StateError
 String logicalMonitorName(Ref ref, int hMonitor) {
-  debugPrint(
+  _logMonitor(
     '[Provider] logicalMonitorName: 开始获取监视器名称, hMonitor=0x${hMonitor.toRadixString(16)}',
   );
   return using((arena) {
@@ -698,7 +747,7 @@ String logicalMonitorName(Ref ref, int hMonitor) {
 
     final int result = getMonitorInfoW(hMonitor, monitorInfo);
     if (result == 0) {
-      debugPrint(
+      _logMonitor(
         '[Provider] logicalMonitorName: 获取监视器信息失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
@@ -707,7 +756,7 @@ String logicalMonitorName(Ref ref, int hMonitor) {
     }
 
     final String deviceName = wcharArrayToStringN(monitorInfo.ref.szDevice, 32);
-    debugPrint('[Provider] logicalMonitorName: 设备名称 = $deviceName');
+    _logMonitor('[Provider] logicalMonitorName: 设备名称 = $deviceName');
     if (deviceName.isEmpty) {
       throw StateError('Monitor device name is empty.');
     }
@@ -725,7 +774,7 @@ String logicalMonitorName(Ref ref, int hMonitor) {
       0,
     );
     if (enumResult == 0) {
-      debugPrint(
+      _logMonitor(
         '[Provider] logicalMonitorName: 枚举显示设备失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
@@ -735,7 +784,7 @@ String logicalMonitorName(Ref ref, int hMonitor) {
     final String displayName = wcharArrayToString(
       displayDevice.ref.deviceString,
     );
-    debugPrint('[Provider] logicalMonitorName: 显示名称 = $displayName');
+    _logMonitor('[Provider] logicalMonitorName: 显示名称 = $displayName');
     return displayName;
   });
 }
@@ -753,10 +802,10 @@ String logicalMonitorName(Ref ref, int hMonitor) {
 ///
 /// 异常: 如果读取失败则抛出 StateError
 Future<CapabilitiesInfo> _readCapabilities(int handle) async {
-  debugPrint(
+  _logMonitor(
     '[Provider] monitorCapabilities: 开始读取 Capabilities, handle=0x${handle.toRadixString(16)}',
   );
-  return await Isolate.run(() {
+  return await _runWindowsDdc(() {
     return using((arena) {
       final ffi.Pointer<ffi.Uint32> lengthPointer = arena<ffi.Uint32>();
       final int lengthResult = getCapabilitiesStringLength(
@@ -764,7 +813,7 @@ Future<CapabilitiesInfo> _readCapabilities(int handle) async {
         lengthPointer,
       );
       if (lengthResult == 0 || lengthPointer.value == 0) {
-        debugPrint(
+        _logMonitor(
           '[Provider] monitorCapabilities: 读取 Capabilities 长度失败, Win32 错误 ${getLastError()}',
         );
         throw StateError(
@@ -772,7 +821,7 @@ Future<CapabilitiesInfo> _readCapabilities(int handle) async {
         );
       }
       final int length = lengthPointer.value;
-      debugPrint(
+      _logMonitor(
         '[Provider] monitorCapabilities: Capabilities 字符串长度 = $length',
       );
       final ffi.Pointer<ffi.Int8> buffer = arena<ffi.Int8>(length);
@@ -782,7 +831,7 @@ Future<CapabilitiesInfo> _readCapabilities(int handle) async {
         length,
       );
       if (capabilityResult == 0) {
-        debugPrint(
+        _logMonitor(
           '[Provider] monitorCapabilities: 读取 Capabilities 失败, Win32 错误 ${getLastError()}',
         );
         throw StateError(
@@ -790,11 +839,11 @@ Future<CapabilitiesInfo> _readCapabilities(int handle) async {
         );
       }
       final rawString = buffer.cast<Utf8>().toDartString();
-      debugPrint(
+      _logMonitor(
         '[Provider] monitorCapabilities: 读取成功, 原始字符串长度 = ${rawString.length}',
       );
       final result = CapabilitiesInfo.parse(rawString);
-      debugPrint('[Provider] monitorCapabilities: 解析完成');
+      _logMonitor('[Provider] monitorCapabilities: 解析完成');
       return result;
     });
   });
@@ -815,10 +864,10 @@ Future<CapabilitiesInfo> _readCapabilities(int handle) async {
 ///
 /// 异常: 如果读取失败则抛出 StateError
 Future<VcpReadResult> _readVcp(int handle, int code) async {
-  debugPrint(
+  _logMonitor(
     '[Provider] featureValue: 开始读取 VCP, handle=0x${handle.toRadixString(16)}, code=0x${code.toRadixString(16)}',
   );
-  return await Isolate.run(() {
+  return await _runWindowsDdc(() {
     return using((arena) {
       final ffi.Pointer<ffi.Uint32> codeType = arena<ffi.Uint32>();
       final ffi.Pointer<ffi.Uint32> currentValue = arena<ffi.Uint32>();
@@ -832,14 +881,14 @@ Future<VcpReadResult> _readVcp(int handle, int code) async {
       );
       if (result == 0) {
         final error = getLastError();
-        debugPrint(
+        _logMonitor(
           '[Provider] featureValue: 读取 VCP 失败, code=0x${code.toRadixString(16)}, Win32 错误 $error',
         );
         throw StateError(
           'Failed to read VCP 0x${hex(code)}, Win32 error $error.',
         );
       }
-      debugPrint(
+      _logMonitor(
         '[Provider] featureValue: 读取成功, code=0x${code.toRadixString(16)}, current=0x${currentValue.value.toRadixString(16)}, max=0x${maximumValue.value.toRadixString(16)}, type=${codeType.value}',
       );
       return VcpReadResult(
@@ -865,19 +914,19 @@ Future<VcpReadResult> _readVcp(int handle, int code) async {
 ///
 /// 异常: 如果设置失败则抛出 StateError
 Future<void> _writeVcp(int handle, int code, int value) async {
-  debugPrint(
+  _logMonitor(
     '[Provider] setFeatureValue: 开始设置 VCP, handle=0x${handle.toRadixString(16)}, code=0x${code.toRadixString(16)}, value=0x${value.toRadixString(16)}',
   );
-  await Isolate.run(() {
+  await _runWindowsDdc(() {
     final int result = setVcpFeature(handle, code, value);
     if (result == 0) {
       final error = getLastError();
-      debugPrint(
+      _logMonitor(
         '[Provider] setFeatureValue: 设置 VCP 失败, code=0x${code.toRadixString(16)}, Win32 错误 $error',
       );
       throw StateError('Failed to set VCP 0x${hex(code)}, Win32 error $error.');
     }
-    debugPrint(
+    _logMonitor(
       '[Provider] setFeatureValue: 设置成功, code=0x${code.toRadixString(16)}, value=0x${value.toRadixString(16)}',
     );
   });
@@ -894,20 +943,20 @@ Future<void> _writeVcp(int handle, int code, int value) async {
 ///
 /// 异常: 如果保存失败则抛出 StateError
 Future<void> _saveSettings(int handle) async {
-  debugPrint(
+  _logMonitor(
     '[Provider] saveMonitorSettings: 开始保存监视器设置, handle=0x${handle.toRadixString(16)}',
   );
-  await Isolate.run(() {
+  await _runWindowsDdc(() {
     final int result = saveCurrentSettings(handle);
     if (result == 0) {
-      debugPrint(
+      _logMonitor(
         '[Provider] saveMonitorSettings: 保存失败, Win32 错误 ${getLastError()}',
       );
       throw StateError(
         'Failed to save monitor settings, Win32 error ${getLastError()}.',
       );
     }
-    debugPrint('[Provider] saveMonitorSettings: 保存成功');
+    _logMonitor('[Provider] saveMonitorSettings: 保存成功');
   });
 }
 

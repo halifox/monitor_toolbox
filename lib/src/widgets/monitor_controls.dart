@@ -805,7 +805,7 @@ class MonitorControls extends HookConsumerWidget {
     final all = mode != VcpControlMode.standard;
     final names = featureNames(l);
     final used = <int>{};
-    final cards = <({Widget child, int weight})>[];
+    final cards = <({Widget child, bool right})>[];
     final cardKeys = useMemoized(
       () => {for (final group in Section.values) group: GlobalKey()},
       [handle],
@@ -830,6 +830,27 @@ class MonitorControls extends HookConsumerWidget {
       Section.power,
     };
     for (final group in Section.values) {
+      final right = switch (group) {
+        Section.input ||
+        Section.region ||
+        Section.size ||
+        Section.shape ||
+        Section.linear ||
+        Section.window ||
+        Section.sound ||
+        Section.effects ||
+        Section.osd ||
+        Section.links ||
+        Section.power ||
+        Section.store ||
+        Section.partial ||
+        Section.reset ||
+        Section.maintenance ||
+        Section.dpvl ||
+        Section.origin ||
+        Section.packets => true,
+        _ => false,
+      };
       final quick = group == Section.quick;
       if (initialLoad && !quick && !defaultOpen.contains(group)) continue;
       if (group == Section.reset) {
@@ -842,7 +863,7 @@ class MonitorControls extends HookConsumerWidget {
               key: restoreKey,
               loading: loading,
             ),
-            weight: 1,
+            right: right,
           ));
           if (!all || paths.containsKey(4)) continue;
         } else if (!all) {
@@ -904,11 +925,7 @@ class MonitorControls extends HookConsumerWidget {
         _ => WindowsIcons.settings_display_sound,
       };
       cards.add((
-        weight:
-            1 +
-            ((preference ?? expanded) || (quick && hasAdvertised)
-                ? rows.length
-                : 0),
+        right: right,
         child: quick && hasAdvertised
             ? Card(
                 key: cardKeys[group],
@@ -949,11 +966,11 @@ class MonitorControls extends HookConsumerWidget {
     if (cards.isEmpty) {
       cards.add((
         child: Text(context.tr('未找到可调节的功能', 'No adjustable features found')),
-        weight: 1,
+        right: false,
       ));
     }
     for (final group in trailingGroups) {
-      cards.add((child: group, weight: 1));
+      cards.add((child: group, right: true));
     }
     return MonitorColumns(cards: cards);
   }
@@ -975,7 +992,7 @@ class _GroupProgress extends StatelessWidget {
 class MonitorColumns extends StatelessWidget {
   const MonitorColumns({required this.cards, super.key});
 
-  final List<({Widget child, int weight})> cards;
+  final List<({Widget child, bool right})> cards;
   static const gap = 10.0;
 
   @override
@@ -990,14 +1007,16 @@ class MonitorColumns extends StatelessWidget {
         if (box.maxWidth < 840) {
           return column([for (final card in cards) card.child]);
         }
-        final columns = [<Widget>[], <Widget>[]];
-        final weights = [0, 0];
-        for (var i = 0; i < cards.length; i++) {
-          final card = cards[i];
-          final index = i < 2 ? i : (weights[0] <= weights[1] ? 0 : 1);
-          columns[index].add(card.child);
-          weights[index] += card.weight;
-        }
+        final columns = [
+          [
+            for (final card in cards)
+              if (!card.right) card.child,
+          ],
+          [
+            for (final card in cards)
+              if (card.right) card.child,
+          ],
+        ];
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: gap,

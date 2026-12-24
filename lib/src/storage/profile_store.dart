@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import '../domain/display_profile.dart';
 
@@ -7,6 +8,38 @@ import '../domain/display_profile.dart';
 abstract interface class ProfileStore {
   Future<List<DisplayProfile>> load();
   Future<void> save(List<DisplayProfile> profiles);
+}
+
+class FileProfileStore implements ProfileStore {
+  const FileProfileStore(this.file);
+
+  final File file;
+
+  @override
+  Future<List<DisplayProfile>> load() async {
+    if (!await file.exists()) return [];
+    final decoded = jsonDecode(await file.readAsString()) as List;
+    return [
+      for (final item in decoded)
+        DisplayProfile.fromJson((item as Map).cast<String, Object?>()),
+    ];
+  }
+
+  @override
+  Future<void> save(List<DisplayProfile> profiles) async {
+    await file.parent.create(recursive: true);
+    final temporary = await file.parent.createTemp('profiles-');
+    try {
+      final pending = File('${temporary.path}/profiles.json');
+      await pending.writeAsString(
+        jsonEncode([for (final profile in profiles) profile.toJson()]),
+        flush: true,
+      );
+      await pending.rename(file.path);
+    } finally {
+      await temporary.delete(recursive: true);
+    }
+  }
 }
 
 class MemoryProfileStore implements ProfileStore {

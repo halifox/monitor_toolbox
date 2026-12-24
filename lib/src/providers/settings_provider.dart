@@ -43,6 +43,7 @@ class ToolboxSettingsController extends Notifier<ToolboxSettings> {
             : 'system',
         seed: data['seed'] as int? ?? 0xff405bb9,
         autoReadAfterWrite: data['readBack'] != false,
+        favoriteProfileId: data['favoriteProfileId'] as String? ?? '',
       );
     } catch (_) {
       return const ToolboxSettings();
@@ -63,6 +64,7 @@ class ToolboxSettingsController extends Notifier<ToolboxSettings> {
           'theme': next.theme.name,
           'seed': next.seed,
           'readBack': next.autoReadAfterWrite,
+          'favoriteProfileId': next.favoriteProfileId,
         }),
         flush: true,
       );

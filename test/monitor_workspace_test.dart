@@ -8,6 +8,7 @@ import 'package:monitor_toolbox/src/api/capabilities_info.dart';
 import 'package:monitor_toolbox/src/api/edid_info.dart';
 import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
 import 'package:monitor_toolbox/src/providers.dart';
+import 'package:monitor_toolbox/src/providers/settings_provider.dart';
 
 void main() {
   Future<void> showWorkspace(
@@ -79,34 +80,78 @@ void main() {
   final code = find.byKey(const ValueKey('advanced-vcp-code'));
   final value = find.byKey(const ValueKey('advanced-vcp-value'));
 
-  testWidgets(
-    'adapts the navigation rail and bottom bar without losing the active tab',
-    (tester) async {
-      await showWorkspace(tester, 1280);
-      expect(
-        tester.widget<M3ENavigationRail>(find.byType(M3ENavigationRail)).type,
-        M3ENavigationRailType.alwaysExpand,
-      );
-      await tester.tap(find.text('Picture'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Color'));
-      await tester.pumpAndSettle();
-      for (final width in [840.0, 600.0, 599.0, 320.0, 1280.0]) {
-        await tester.binding.setSurfaceSize(Size(width, 720));
-        await tester.pumpAndSettle();
-        expect(
-          find.byType(M3ENavigationBar),
-          width < 600 ? findsOneWidget : findsNothing,
-        );
-        expect(
-          find.byType(M3ENavigationRail),
-          width >= 600 ? findsOneWidget : findsNothing,
-        );
-        expect(tester.widget<M3ETabs>(find.byType(M3ETabs)).selectedIndex, 1);
-        expect(tester.takeException(), isNull);
-      }
-    },
-  );
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('one page per display with global B and C preferences', (
+    tester,
+  ) async {
+    await showWorkspace(tester, 1280);
+    expect(find.text('Brightness'), findsOneWidget);
+    expect(find.text('Picture'), findsNothing);
+    await tapVisible(tester, find.text('Settings'));
+    await tapVisible(tester, find.text('Developer mode'));
+    expect(find.text('B · Probe'), findsOneWidget);
+    await tapVisible(tester, find.text('C · Force'));
+    await tapVisible(tester, displayTwo);
+    expect(find.text('Probe all'), findsOneWidget);
+    await tapVisible(tester, find.text('Probe all'));
+    expect(find.text('Probe all'), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(320, 720));
+    await tester.pumpAndSettle();
+    expect(find.text('Brightness'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tapVisible(tester, back);
+    await tapVisible(tester, find.text('Settings'));
+    await tapVisible(tester, find.text('Developer mode'));
+    await tapVisible(tester, find.byType(BackButton));
+    await tapVisible(tester, displayTwo);
+    expect(find.text('Probe all'), findsNothing);
+  });
+
+  testWidgets('keeps failed probe controls read-only and lets force write', (
+    tester,
+  ) async {
+    final writes = <(int, int, int)>[];
+    await showWorkspace(
+      tester,
+      1280,
+      onRead: (code) {
+        if (code == 0x87) throw StateError('no sharpness reply');
+      },
+      onWrite: (h, c, v) => writes.add((h, c, v)),
+    );
+    final container = ProviderScope.containerOf(tester.element(displayTwo));
+    final settings = container.read(toolboxSettingsProvider.notifier);
+    Finder sharpness(VcpControlMode mode) =>
+        find.byKey(ValueKey((20, 0x87, mode)));
+    Finder inRow(VcpControlMode mode, Finder child) =>
+        find.descendant(of: sharpness(mode), matching: child);
+
+    await tapVisible(tester, displayTwo);
+    expect(find.text('Sharpness'), findsNothing);
+    settings.update((s) => s.copyWith(developer: true));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Picture').first);
+    final probe = VcpControlMode.probe;
+    expect(inRow(probe, find.textContaining('Read failed')), findsWidgets);
+    expect(inRow(probe, find.byType(TextField)), findsNothing);
+    expect(inRow(probe, find.byType(M3ESlider)), findsNothing);
+    expect(writes, isEmpty);
+
+    settings.update((s) => s.copyWith(force: true));
+    await tester.pumpAndSettle();
+    final force = VcpControlMode.force;
+    final input = inRow(force, find.byType(TextField));
+    expect(inRow(force, find.textContaining('Force write')), findsWidgets);
+    await tester.ensureVisible(input);
+    await tester.enterText(input, '27');
+    await tapVisible(tester, inRow(force, find.text('Write')));
+    expect(writes, [(20, 0x87, 27)]);
+  });
 
   testWidgets('follows system brightness with Material 3', (tester) async {
     final platform = tester.binding.platformDispatcher;
@@ -124,13 +169,29 @@ void main() {
     }
   });
 
+  testWidgets('changes theme and language in narrow settings', (tester) async {
+    await showWorkspace(tester, 320);
+    await tapVisible(tester, find.text('Settings').last);
+    final dark = find.text('Dark').first;
+    await tapVisible(tester, dark);
+    expect(Theme.of(tester.element(dark)).brightness, Brightness.dark);
+    await tapVisible(tester, find.text('简体中文').first);
+    expect(find.text('设置'), findsOneWidget);
+    final light = find.text('浅色').first;
+    await tapVisible(tester, light);
+    expect(Theme.of(tester.element(light)).brightness, Brightness.light);
+    await tapVisible(tester, find.text('English').first);
+    expect(find.text('Settings'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'keeps device, diagnostics tab and form data across the breakpoint',
+    'keeps device, diagnostics section and form data across the breakpoint',
     (tester) async {
       await showWorkspace(tester, 840);
       await tester.tap(displayTwo);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Diagnostics'));
+      await tapVisible(tester, find.text('Diagnostics'));
       await tester.pumpAndSettle();
       await tester.enterText(code, '0xE1');
       await tester.enterText(value, '0x32');
@@ -164,7 +225,7 @@ void main() {
       expect(find.text('Contrast'), findsOneWidget);
       expect(find.text('Input source'), findsOneWidget);
 
-      await tester.tap(find.text('Device information'));
+      await tapVisible(tester, find.text('Device information'));
       await tester.pumpAndSettle();
       expect(find.text('Serial number'), findsOneWidget);
       expect(find.textContaining('Horizontal 67500 Hz'), findsOneWidget);
@@ -186,12 +247,12 @@ void main() {
     expect(find.text('Input source'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Device information'));
+    await tapVisible(tester, find.text('Device information'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Horizontal 67500 Hz'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Diagnostics'));
+    await tapVisible(tester, find.text('Diagnostics'));
     await tester.pumpAndSettle();
     expect(code, findsOneWidget);
     expect(value, findsOneWidget);
@@ -203,6 +264,7 @@ void main() {
   ) async {
     await showWorkspace(tester, 1280);
     Future<void> tap(Finder item) async {
+      await tester.ensureVisible(item);
       await tester.tap(item);
       await tester.pumpAndSettle();
     }
@@ -211,8 +273,10 @@ void main() {
     await tester.enterText(code, 'FF');
     await tester.enterText(value, '881');
     await tap(displayTwo);
+    await tap(find.text('Diagnostics'));
     expect(tester.widget<TextField>(value).controller!.text, isEmpty);
     await tap(find.byKey(const ValueKey('monitor-list-item-1-10')));
+    expect(value, findsOneWidget);
     expect(tester.widget<TextField>(value).controller!.text, '881');
     await tap(find.text('Rescan displays'));
     await tap(find.text('Diagnostics'));
@@ -224,19 +288,17 @@ void main() {
   ) async {
     await showWorkspace(tester, 1280, complete: true);
     for (final name in [
-      'Picture',
-      'Color',
-      'Geometry',
-      'Device',
-      'Settings',
-      'Save and restore',
+      'Six-axis saturation and hue',
+      'Position and size',
+      'Shape and corners',
+      'Save settings',
       'Maintenance',
       'Device information',
       'Protocol data',
       'Diagnostics',
-      'DPVL',
+      'DPVL link',
     ]) {
-      await tester.tap(find.text(name).first);
+      await tapVisible(tester, find.text(name).first);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: name);
       await tester.binding.setSurfaceSize(const Size(320, 720));
@@ -251,12 +313,12 @@ void main() {
     tester,
   ) async {
     await showWorkspace(tester, 1280);
-    await tester.tap(find.text('Diagnostics'));
+    await tapVisible(tester, find.text('Diagnostics'));
     await tester.pumpAndSettle();
     await tester.enterText(value, '99');
-    await tester.tap(find.text('Device information'));
+    await tapVisible(tester, find.text('Device information'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Protocol data'));
+    await tapVisible(tester, find.text('Protocol data'));
     await tester.pumpAndSettle();
     final inspect = find.text('Inspect →').first;
     await tester.ensureVisible(inspect);
@@ -277,7 +339,9 @@ void main() {
     expect(code, findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('display-actions')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Device and power settings'));
+    expect(find.text('Screen tests'), findsOneWidget);
+    expect(find.text('Profiles'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 200));
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
   });
@@ -299,8 +363,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap('Device');
-      await tap('Save and restore');
+      await tap('Restore factory defaults');
       await tap('Restore…');
       expect(find.textContaining('Display 1 · #1'), findsOneWidget);
       await tap('Cancel');
@@ -393,13 +456,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Limited controls'), findsOneWidget);
       expect(find.text('Read failed'), findsOneWidget);
-      expect(reads.toSet(), {0x10, 0x12, 0x60, 0x62});
+      expect(reads.toSet(), {0x10, 0x12, 0x60, 0x62, 0xD6});
       final retry = find.text('Retry').last;
       await tester.ensureVisible(retry);
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(find.text('Read failed'), findsNothing);
-      expect(reads.length, 5);
+      expect(reads.length, 6);
       expect(reads.last, 0x12);
     },
   );
@@ -462,9 +525,9 @@ void main() {
       await showWorkspace(tester, 1280);
       expect(find.textContaining('3840 × 2160 · 160 Hz'), findsOneWidget);
       expect(find.textContaining('Horizontal 67500 Hz'), findsNothing);
-      await tester.tap(find.text('Device information'));
+      await tapVisible(tester, find.text('Device information'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('3840 × 2160 · 160 Hz'), findsOneWidget);
+      expect(find.textContaining('3840 × 2160 · 160 Hz'), findsNWidgets(2));
       expect(find.textContaining('Horizontal 67500 Hz'), findsOneWidget);
     },
   );

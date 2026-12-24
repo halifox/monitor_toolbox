@@ -20,6 +20,14 @@ void main() {
     expect(exporter.json(report), contains('DDC/CI'));
     expect(exporter.text(report), contains('[WARNING]'));
     expect(exporter.html(report), contains('<table>'));
-    expect(exporter.html(report), contains('display-1'));
+    expect(exporter.html(report), contains('di…-1'));
+    expect(exporter.html(report), isNot(contains('display-1')));
+    final unredacted = DiagnosticReport(
+      deviceId: report.deviceId,
+      createdAt: report.createdAt,
+      checks: report.checks,
+      includeSensitiveData: true,
+    );
+    expect(exporter.html(unredacted), contains('display-1'));
   });
 }

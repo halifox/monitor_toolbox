@@ -10,7 +10,7 @@ void main() {
       logicalHandle: 1,
       physicalHandle: 10,
       connection: DisplayConnectionState.connected,
-      backend: BackendKind.macPreview,
+      backend: BackendKind.windows,
     );
     final registry = DisplayRegistry([device]);
     registry.setAlias('display-a', 'Desk display');

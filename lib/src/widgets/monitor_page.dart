@@ -9,400 +9,400 @@ import '../providers.dart';
 import 'advanced_vcp_panel.dart';
 import 'monitor_controls.dart';
 import 'monitor_information.dart';
-import 'control_tiles.dart';
+import '../providers/settings_provider.dart';
+import '../api/vcp_feature.dart';
 import 'workspace.dart';
+
+final monitorPageStorageProvider = Provider.family<PageStorageBucket, int>(
+  (_, _) => PageStorageBucket(),
+);
 
 class MonitorPage extends HookConsumerWidget {
   const MonitorPage(
     this.handle,
     this.logicalHandle, {
-    super.key,
     required this.toolbar,
-    required this.pageFocus,
-    required this.bodyFocus,
-    required this.initialSection,
-    required this.onSectionChanged,
+    this.onRefresh,
+    super.key,
   });
-  final int handle, logicalHandle, initialSection;
+  final int handle, logicalHandle;
   final Widget toolbar;
-  final FocusNode pageFocus, bodyFocus;
-  final ValueChanged<int> onSectionChanged;
-  static const pages = [
-    [
-      [Section.quick, Section.input],
-    ],
-    [
-      [Section.picture, Section.signal, Section.tv],
-      [
-        Section.preset,
-        Section.rgb,
-        Section.axes,
-        Section.light,
-        Section.enhance,
-      ],
-      [
-        Section.region,
-        Section.size,
-        Section.shape,
-        Section.linear,
-        Section.window,
-      ],
-    ],
-    [
-      [Section.sound, Section.effects],
-      [Section.osd, Section.links, Section.power],
-      [Section.store, Section.partial, Section.reset],
-      [Section.maintenance, Section.other],
-    ],
-    [
-      [Section.status, Section.more],
-      <Section>[],
-    ],
-    [
-      <Section>[],
-      [Section.dpvl, Section.origin, Section.packets],
-    ],
-  ];
+  final VoidCallback? onRefresh;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final l = AppLocalizations.of(context)!;
     final t = context.tr;
-    final labels = [
-      t('概览', 'Overview'),
-      t('画面', 'Picture'),
-      t('设备', 'Device'),
-      l.monitorInformationTab,
-      l.monitorDiagnosticsTab,
-    ];
-    final subs = [
-      <String>[],
-      [t('图像', 'Image'), t('色彩', 'Color'), t('几何', 'Geometry')],
-      [
-        t('音频', 'Audio'),
-        t('设备设置', 'Settings'),
-        t('存储与恢复', 'Save and restore'),
-        t('维护与其他', 'Maintenance'),
-      ],
-      [t('身份与时序', 'Identity and timing'), t('协议数据', 'Protocol data')],
-      [t('高级 VCP', 'Advanced VCP'), 'DPVL'],
-    ];
-    final search = useFocusNode();
-    final page = initialSection ~/ 10;
-    final sub = initialSection % 10;
-    final last = useMemoized(() => List.filled(5, 0));
-    last[page] = sub;
-    void go(int index) => onSectionChanged(index * 10 + last[index]);
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final heading = theme.textTheme.titleMedium;
     final caps = ref.watch(monitorCapabilitiesProvider(handle));
-    final groups = pages[page][sub];
-    final controls = MonitorControls(handle, groups);
-    final show = ref.watch(showMissingProvider(handle));
-    final state = ref.watch(statusProvider(handle));
-    final content = switch (page) {
-      0 => Pair(
-        controls,
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            Text(
-              t('当前信号', 'Current signal'),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            M3ECard(
-              variant: M3ECardVariant.filled,
-              padding: const EdgeInsets.all(16),
-              child: SignalSummary(logicalHandle, handle),
-            ),
-            Text(
-              t('设备身份', 'Identity'),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            M3ECard(
-              variant: M3ECardVariant.filled,
-              padding: const EdgeInsets.all(16),
-              child: IdentityRows({
-                'EDID':
-                    ref
-                        .watch(monitorEdidProvider(logicalHandle))
-                        .value
-                        ?.manufacturerName ??
-                    '—',
-                'DDC model': caps.value?.model ?? '—',
-                'MCCS': caps.value?.mccsVersion ?? '—',
-              }),
-            ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                M3EButton.tonal(
-                  icon: const Icon(Icons.info_outline),
-                  onPressed: () => onSectionChanged(30),
-                  label: Text(t('查看设备信息', 'View details')),
-                ),
-                M3EButton.outlined(
-                  icon: const Icon(Icons.terminal),
-                  onPressed: () => onSectionChanged(40),
-                  label: Text(t('高级 VCP', 'Advanced VCP')),
-                ),
-              ],
-            ),
-          ],
+    final mode = ref.watch(controlModeProvider);
+    final status = ref.watch(statusProvider(handle));
+    final bucket = ref.watch(monitorPageStorageProvider(handle));
+    final scroll = useScrollController(
+      initialScrollOffset:
+          bucket.readState(context, identifier: 'scroll') as double? ?? 0,
+      keepScrollOffset: false,
+      keys: [bucket],
+    );
+    final focus = useFocusNode();
+    final advanced = useMemoized(ExpansibleController.new);
+    final anchor = useMemoized(GlobalKey.new);
+    final revision = useState(0);
+    useEffect(() => advanced.dispose, [advanced]);
+    bool storedExpansion(String section) =>
+        bucket.readState(context, identifier: section) as bool? ?? false;
+    void storeExpansion(String section, bool expanded) =>
+        bucket.writeState(context, expanded, identifier: section);
+    void inspect([int? code]) {
+      if (code != null) {
+        ref.read(draftProvider(handle).notifier).state = ('0x${hex(code)}', '');
+        revision.value++;
+      }
+      advanced.expand();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && anchor.currentContext != null) {
+          Scrollable.ensureVisible(anchor.currentContext!, alignment: 0.1);
+        }
+      });
+    }
+
+    Widget info(bool protocol) => ExpansionTile(
+      key: ValueKey((handle, protocol)),
+      initiallyExpanded: storedExpansion(protocol ? 'protocol' : 'info'),
+      onExpansionChanged: (expanded) =>
+          storeExpansion(protocol ? 'protocol' : 'info', expanded),
+      title: Text(
+        protocol ? t('协议数据', 'Protocol data') : l.monitorInformationTab,
+        style: heading,
+      ),
+      minTileHeight: 48,
+      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      leading: Icon(
+        protocol ? Icons.data_object : Icons.info_outline,
+        size: 18,
+      ),
+      children: [
+        MonitorInformation(
+          handle,
+          logicalHandle,
+          searchFocus: focus,
+          protocol: protocol,
+          details: const SizedBox.shrink(),
+          onInspect: inspect,
         ),
-      ),
-      3 => MonitorInformation(
-        handle,
-        logicalHandle,
-        searchFocus: search,
-        protocol: sub == 1,
-        details: controls,
-        onInspect: (code) {
-          ref.read(draftProvider(handle).notifier).state = (
-            '0x${hex(code)}',
-            '',
-          );
-          onSectionChanged(40);
-        },
-      ),
-      4 when sub == 0 => AdvancedVcpPanel(handle, initiallyExpanded: true),
-      _ => controls,
-    };
+      ],
+    );
     return CallbackShortcuts(
       bindings: {
-        if (page == 3 && sub == 1)
-          const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-              search.requestFocus,
-        for (var i = 0; i < 5; i++)
-          SingleActivator(
-            [
-              LogicalKeyboardKey.digit1,
-              LogicalKeyboardKey.digit2,
-              LogicalKeyboardKey.digit3,
-              LogicalKeyboardKey.digit4,
-              LogicalKeyboardKey.digit5,
-            ][i],
-            control: true,
-          ): () =>
-              go(i),
+        const SingleActivator(LogicalKeyboardKey.digit5, control: true):
+            inspect,
       },
-      child: LayoutBuilder(
-        builder: (context, size) {
-          final compact = size.maxWidth < 600;
-          final extended = size.maxWidth >= 1200;
-          final scheme = Theme.of(context).colorScheme;
-          const icons = [
-            Icons.dashboard_outlined,
-            Icons.tune,
-            Icons.settings_outlined,
-            Icons.info_outline,
-            Icons.monitor_heart_outlined,
-          ];
-          const selectedIcons = [
-            Icons.dashboard,
-            Icons.tune,
-            Icons.settings,
-            Icons.info,
-            Icons.monitor_heart,
-          ];
-          final navigation = Focus(
-            focusNode: pageFocus,
-            child: compact
-                ? M3ENavigationBar(
-                    selectedIndex: page,
-                    onDestinationSelected: go,
-                    destinations: [
-                      for (int i = 0; i < labels.length; i++)
-                        M3ENavigationBarDestination(
-                          icon: Icon(icons[i]),
-                          selectedIcon: Icon(selectedIcons[i]),
-                          label: labels[i],
-                          semanticLabel: labels[i],
-                        ),
-                    ],
-                  )
-                : M3ENavigationRail(
-                    type: extended
-                        ? M3ENavigationRailType.alwaysExpand
-                        : M3ENavigationRailType.alwaysCollapse,
-                    expandedWidth: 224,
-                    selectedIndex: page,
-                    onDestinationSelected: go,
-                    sections: [
-                      M3ENavigationRailSection(
-                        header: extended
-                            ? Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  24,
-                                  24,
-                                  8,
-                                  20,
+      child: Focus(
+        autofocus: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            toolbar,
+            Expanded(
+              child: NotificationListener<ScrollUpdateNotification>(
+                onNotification: (notification) {
+                  if (notification.depth == 0) {
+                    bucket.writeState(
+                      context,
+                      notification.metrics.pixels,
+                      identifier: 'scroll',
+                    );
+                  }
+                  return false;
+                },
+                child: SingleChildScrollView(
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1120),
+                      child: PageStorage(
+                        bucket: bucket,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [
+                            if (caps.isLoading)
+                              const LinearProgressIndicator()
+                            else ...[
+                              if (caps.hasError ||
+                                  caps.value?.vcpCodes.isEmpty == true)
+                                ListTile(
+                                  leading: const Icon(
+                                    Icons.warning_amber_rounded,
+                                  ),
+                                  title: Text(
+                                    !caps.hasError
+                                        ? t(
+                                            '显示器未声明 VCP 功能',
+                                            'No VCP features advertised.',
+                                          )
+                                        : mode == VcpControlMode.standard
+                                        ? t(
+                                            '能力数据不可用，仅尝试基础控制',
+                                            'Capabilities unavailable. Limited controls only.',
+                                          )
+                                        : t(
+                                            '能力数据不可用，可手动探测',
+                                            'Capabilities unavailable. Probe individual features.',
+                                          ),
+                                  ),
+                                  trailing: TextButton(
+                                    onPressed: () => ref.invalidate(
+                                      monitorCapabilitiesProvider(handle),
+                                    ),
+                                    child: Text(t('重试', 'Retry')),
+                                  ),
                                 ),
-                                child: Text(
-                                  'Monitor Toolbox',
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                              )
-                            : null,
-                        destinations: [
-                          for (int i = 0; i < labels.length; i++)
-                            M3ENavigationRailDestination(
-                              icon: Icon(icons[i]),
-                              selectedIcon: Icon(selectedIcons[i]),
-                              label: labels[i],
-                              semanticLabel: labels[i],
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-          );
-          final panel = Material(
-            color: scheme.surfaceContainerLowest,
-            clipBehavior: Clip.antiAlias,
-            borderRadius: BorderRadius.circular(compact ? 20 : 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (page != 0)
-                  M3ETabs(
-                    key: ValueKey(page),
-                    variant: M3ETabsVariant.secondary,
-                    scrollable: size.maxWidth < 720,
-                    selectedIndex: sub,
-                    onTabSelected: (i) => onSectionChanged(page * 10 + i),
-                    tabs: [
-                      for (final label in subs[page]) M3ETab(label: label),
-                    ],
-                  ),
-                Expanded(
-                  child: Focus(
-                    focusNode: bodyFocus,
-                    child: SingleChildScrollView(
-                      key: PageStorageKey((handle, initialSection)),
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          if (caps.hasError ||
-                              caps.value?.vcpCodes.isEmpty == true)
-                            ListTile(
-                              leading: const Icon(Icons.warning_amber_rounded),
-                              title: Text(
-                                caps.hasError
-                                    ? t(
-                                        '能力读取失败，仅尝试基础控制',
-                                        'Capabilities failed. Limited controls only.',
-                                      )
-                                    : t(
-                                        '未提供 VCP 列表，仅尝试基础控制',
-                                        'No VCP list. Limited controls only.',
+                              if (mode != VcpControlMode.standard)
+                                _ProbeToolbar(handle, onRefresh),
+                              MonitorControls(handle),
+                            ],
+                            Material(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(16),
+                              clipBehavior: Clip.antiAlias,
+                              child: Column(
+                                children: [
+                                  info(false),
+                                  info(true),
+                                  ExpansionTile(
+                                    key: anchor,
+                                    controller: advanced,
+                                    initiallyExpanded: storedExpansion(
+                                      'diagnostics',
+                                    ),
+                                    onExpansionChanged: (value) =>
+                                        storeExpansion('diagnostics', value),
+                                    leading: const Icon(
+                                      Icons.terminal,
+                                      size: 18,
+                                    ),
+                                    minTileHeight: 48,
+                                    title: Text(
+                                      l.monitorDiagnosticsTab,
+                                      style: heading,
+                                    ),
+                                    children: [
+                                      AdvancedVcpPanel(
+                                        handle,
+                                        key: ValueKey(revision.value),
+                                        initiallyExpanded: true,
                                       ),
-                              ),
-                              subtitle: Text(
-                                '10 / 12 / 60 / 62 / D6 / DF\n${caps.error ?? ""}',
-                              ),
-                              trailing: M3EButton.tonal(
-                                onPressed: () => ref.invalidate(
-                                  monitorCapabilitiesProvider(handle),
-                                ),
-                                child: Text(t('重试', 'Retry')),
-                              ),
-                            ),
-                          if (groups.isNotEmpty && page != 0)
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: FilterChip(
-                                selected: show,
-                                onSelected: (v) =>
-                                    ref
-                                            .read(
-                                              showMissingProvider(handle)
-                                                  .notifier,
-                                            )
-                                            .state =
-                                        v,
-                                label: Text(t('显示未提供项', 'Show unavailable')),
+                                    ],
+                                  ),
+                                  _WindowsSave(
+                                    handle,
+                                    initiallyExpanded: storedExpansion('save'),
+                                    onExpansionChanged: (expanded) =>
+                                        storeExpansion('save', expanded),
+                                  ),
+                                ],
                               ),
                             ),
-                          if (caps.isLoading && page != 4)
-                            const LinearProgressIndicator(),
-                          content,
-                          if (page == 2 && sub == 2) _WindowsSave(handle),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-                if (state.isNotEmpty)
-                  Semantics(
-                    liveRegion: true,
-                    child: ListTile(
-                      leading: const Icon(Icons.info_outline),
-                      title: Text(
-                        state,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: IconButton(
-                        tooltip: MaterialLocalizations.of(context)
-                            .closeButtonTooltip,
-                        icon: const Icon(Icons.close),
-                        onPressed: () => ref.invalidate(statusProvider(handle)),
-                      ),
-                    ),
-                  ),
-              ],
+              ),
             ),
-          );
-          final workspace = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              toolbar,
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.all(compact ? 8 : 16),
-                  child: panel,
+            if (status.isNotEmpty)
+              Semantics(
+                liveRegion: true,
+                child: ListTile(
+                  leading: const Icon(Icons.info_outline, size: 18),
+                  title: Text(
+                    status,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: IconButton(
+                    tooltip: MaterialLocalizations.of(context)
+                        .closeButtonTooltip,
+                    icon: const Icon(Icons.close),
+                    onPressed: () => ref.invalidate(statusProvider(handle)),
+                  ),
                 ),
               ),
-            ],
-          );
-          return Column(
-            children: [
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!compact) navigation,
-                    Expanded(
-                      key: const ValueKey('device-workspace'),
-                      child: workspace,
-                    ),
-                  ],
-                ),
-              ),
-              if (compact) navigation,
-            ],
-          );
-        },
+          ],
+        ),
       ),
     );
   }
 }
 
-class _WindowsSave extends ConsumerWidget {
-  const _WindowsSave(this.handle);
+class _ProbeToolbar extends HookConsumerWidget {
+  const _ProbeToolbar(this.handle, this.onRefresh);
   final int handle;
+  final VoidCallback? onRefresh;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cap = ref.watch(monitorCapabilitiesProvider(handle)).value;
+    final t = context.tr;
+    final force = ref.watch(controlModeProvider) == VcpControlMode.force;
+    final codes =
+        Section.values.expand((group) => group.codes).toSet().where((code) {
+          final access = vcpAccess(code, version: cap?.mccsVersion);
+          return access == VcpAccess.readOnly || access == VcpAccess.readWrite;
+        }).toList()..sort(
+          (a, b) => (canProbeVcp(a, cap) ? 0 : 1).compareTo(
+            canProbeVcp(b, cap) ? 0 : 1,
+          ),
+        );
+    final running = useState(false);
+    final cancelled = useState(false);
+    final run = useRef(0);
+    var completed = 0;
+    var successful = 0;
+    for (final code in codes) {
+      final key = featureValueProvider((handle: handle, code: code));
+      if (!ref.watch(key.exists)) continue;
+      final result = ref.watch(key);
+      if (result.isLoading) continue;
+      completed++;
+      if (result.hasValue && !result.hasError) successful++;
+    }
+    Future<void> probe() async {
+      final id = ++run.value;
+      if (running.value) {
+        running.value = false;
+        cancelled.value = true;
+        return;
+      }
+      final active = ref.read(displaySessionProvider).capture();
+      running.value = true;
+      cancelled.value = false;
+      bool current() => context.mounted && id == run.value;
+      try {
+        for (final code in codes) {
+          if (!current() || !active()) break;
+          final key = featureValueProvider((handle: handle, code: code));
+          if (ref.read(key.exists) && ref.read(key).hasError) {
+            ref.invalidate(key);
+          }
+          try {
+            await ref.read(key.future);
+          } catch (_) {
+            // The feature's cached error remains available for its retry.
+          }
+        }
+      } finally {
+        if (current()) running.value = false;
+      }
+    }
+
+    final progress = '$completed / ${codes.length} ${t("已探测", "checked")}';
+    final colors = Theme.of(context).colorScheme;
+    final stats = DefaultTextStyle(
+      style: Theme.of(context).textTheme.bodySmall!
+          .copyWith(color: colors.onSurfaceVariant),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          Text('${cap?.vcpCodes.length ?? 0} ${t("已声明", "advertised")}'),
+          Text(progress),
+          Text(
+            '$successful ${t("成功", "successful")}',
+            style: TextStyle(color: colors.primary),
+          ),
+          Text(
+            '${completed - successful} ${t("失败", "failed")}',
+            style: TextStyle(
+              color: completed > successful ? colors.error : null,
+            ),
+          ),
+          if (cancelled.value) Text(t('已取消', 'Cancelled')),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        final compact =
+            box.maxWidth <
+            640 * MediaQuery.textScalerOf(context).scale(12) / 12;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            M3EToolbar(
+              screenOffset: 0,
+              titleText: force
+                  ? t('C · 强制模式', 'C · Force')
+                  : t('B · 探测模式', 'B · Probe'),
+              subtitle: compact ? null : stats,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!compact)
+                    IconButton(
+                      tooltip: t('刷新', 'Refresh'),
+                      onPressed: running.value ? null : onRefresh,
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  TextButton(
+                    onPressed: codes.isEmpty ? null : probe,
+                    child: Text(
+                      running.value
+                          ? t('取消', 'Cancel')
+                          : t('全部探测', 'Probe all'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (compact)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                child: stats,
+              ),
+            if (running.value)
+              LinearProgressIndicator(value: completed / codes.length),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _WindowsSave extends ConsumerWidget {
+  const _WindowsSave(
+    this.handle, {
+    required this.initiallyExpanded,
+    required this.onExpansionChanged,
+  });
+  final int handle;
+  final bool initiallyExpanded;
+  final ValueChanged<bool> onExpansionChanged;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tr;
     final key = busyProvider((handle, -1));
     final pending = ref.watch(key);
     return ExpansionTile(
-      title: Text(t('其他保存方式', 'Other save methods')),
+      minTileHeight: 48,
+      leading: const Icon(Icons.save_outlined, size: 18),
+      title: Text(
+        t('其他保存方式', 'Other save methods'),
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      initiallyExpanded: initiallyExpanded,
+      onExpansionChanged: onExpansionChanged,
       children: [
         Wrap(
           spacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             const Text('Windows · SaveCurrentSettings'),
             M3EButton.tonal(

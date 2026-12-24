@@ -17,9 +17,6 @@ extension Labels on BuildContext {
 }
 
 final statusProvider = StateProvider.family<String, int>((ref, handle) => '');
-final showMissingProvider = StateProvider.family<bool, int>(
-  (ref, handle) => false,
-);
 final draftProvider = StateProvider.family<(String, String), int>(
   (ref, handle) => ('', ''),
 );

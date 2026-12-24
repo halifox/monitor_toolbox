@@ -99,12 +99,14 @@ class MonitorInformation extends HookConsumerWidget {
             ),
             Text(
               l10n.controlCodesSupported,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
             ),
             TextField(
               focusNode: focus,
               decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
+                isDense: true,
+                prefixIcon: const Icon(Icons.search, size: 18),
                 hintText: t('按名称或代码搜索 · Ctrl+F', 'Name or code · Ctrl+F'),
               ),
               onChanged: (v) => query.value = v.trim().toLowerCase(),
@@ -118,24 +120,27 @@ class MonitorInformation extends HookConsumerWidget {
                   onSelected: (v) => all.value = v,
                   label: Text(t('全部已知项', 'All known codes')),
                 ),
-                DropdownButton<int>(
-                  isExpanded: true,
-                  borderRadius: BorderRadius.circular(16),
-                  value: access.value?.index ?? -1,
-                  items: [
-                    DropdownMenuItem(
-                      value: -1,
-                      child: Text(t('全部权限', 'All access types')),
-                    ),
-                    for (final a in VcpAccess.values)
+                SizedBox(
+                  width: 196,
+                  child: DropdownButton<int>(
+                    isExpanded: true,
+                    borderRadius: BorderRadius.circular(16),
+                    value: access.value?.index ?? -1,
+                    items: [
                       DropdownMenuItem(
-                        value: a.index,
-                        child: Text(context.permission(a)),
+                        value: -1,
+                        child: Text(t('全部权限', 'All access types')),
                       ),
-                  ],
-                  onChanged: (v) => access.value = v == null || v < 0
-                      ? null
-                      : VcpAccess.values[v],
+                      for (final a in VcpAccess.values)
+                        DropdownMenuItem(
+                          value: a.index,
+                          child: Text(context.permission(a)),
+                        ),
+                    ],
+                    onChanged: (v) => access.value = v == null || v < 0
+                        ? null
+                        : VcpAccess.values[v],
+                  ),
                 ),
               ],
             ),
@@ -156,9 +161,13 @@ class MonitorInformation extends HookConsumerWidget {
                         : t('未声明', 'Not advertised');
                     return M3ECard(
                       variant: M3ECardVariant.filled,
-                      padding: const EdgeInsets.all(16),
+                      borderRadius: BorderRadius.circular(16),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                       child: Wrap(
-                        spacing: 16,
+                        spacing: 10,
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
@@ -220,12 +229,14 @@ class MonitorInformation extends HookConsumerWidget {
           ),
           M3ECard(
             variant: M3ECardVariant.filled,
-            padding: const EdgeInsets.all(16),
+            borderRadius: BorderRadius.circular(16),
+            padding: const EdgeInsets.all(12),
             child: SignalSummary(logicalHandle, handle, details: true),
           ),
           M3ECard(
             variant: M3ECardVariant.filled,
-            padding: const EdgeInsets.all(16),
+            borderRadius: BorderRadius.circular(16),
+            padding: const EdgeInsets.all(12),
             child: IdentityRows({
               'Win32': win32,
               'DDC model': cap?.model ?? '—',

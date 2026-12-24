@@ -121,7 +121,9 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), "monitor_toolbox/identity",
       &flutter::StandardMethodCodec::GetInstance());
   identity.SetMethodCallHandler([](const auto& call, auto result) {
-    if (call.method_name() != "identify") {
+    if (call.method_name() == "version") {
+      result->Success(flutter::EncodableValue(std::string(FLUTTER_VERSION)));
+    } else if (call.method_name() != "identify") {
       result->NotImplemented();
     } else if (Identify(call.arguments())) {
       result->Success();
@@ -165,6 +167,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_DISPLAYCHANGE && flutter_controller_) {
+    flutter::MethodChannel<flutter::EncodableValue> displays(
+        flutter_controller_->engine()->messenger(), "monitor_toolbox/displays",
+        &flutter::StandardMethodCodec::GetInstance());
+    displays.InvokeMethod("changed", nullptr);
+  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

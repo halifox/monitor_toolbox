@@ -7,10 +7,10 @@ void main() {
     const settings = ToolboxSettings();
     final updated = settings.copyWith(
       theme: ThemePreference.dark,
-      simulationMode: true,
+      developer: true,
     );
     expect(updated.theme, ThemePreference.dark);
-    expect(updated.simulationMode, isTrue);
+    expect(updated.mode, VcpControlMode.probe);
     expect(updated.autoReadAfterWrite, isTrue);
   });
 

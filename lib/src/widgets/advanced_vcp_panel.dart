@@ -2,6 +2,8 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:flutter/services.dart';
 
 import '../api/vcp_feature.dart';
+import '../providers/settings_provider.dart';
+import 'control_tiles.dart';
 import 'monitor_controls.dart';
 import 'workspace.dart';
 
@@ -31,7 +33,8 @@ class AdvancedVcpPanel extends HookConsumerWidget {
     final valueInput = useTextEditingController(text: draft.$2);
     final history = ref.watch(historyProvider(handle));
     final cap = monitorCapabilitiesProvider(handle);
-    final caps = ref.watch(cap.exists) ? ref.watch(cap).value : null;
+    final capabilityState = ref.watch(cap);
+    final caps = capabilityState.value;
     useListenable(codeInput);
     useListenable(valueInput);
     final value = int.tryParse(valueInput.text.trim());
@@ -49,14 +52,48 @@ class AdvancedVcpPanel extends HookConsumerWidget {
     final access = selected == null
         ? null
         : vcpAccess(selected, version: caps?.mccsVersion);
-    final readOnly =
-        selected == null ||
-        access == VcpAccess.readOnly ||
-        access == VcpAccess.table;
-    final writeOnly =
-        selected == null ||
-        access == VcpAccess.writeOnly ||
-        access == VcpAccess.table;
+    final mode = ref.watch(controlModeProvider);
+    final readingProvider = selected == null
+        ? null
+        : featureValueProvider((handle: handle, code: selected));
+    final reading = readingProvider != null && ref.watch(readingProvider.exists)
+        ? ref.watch(readingProvider)
+        : null;
+    final featureControl = selected == null
+        ? null
+        : control(handle, selected, l10n);
+    final maximum = featureControl is SiderListTile
+        ? reading?.value?.maximumValue
+        : null;
+    final canRead =
+        selected != null &&
+        access != null &&
+        !capabilityState.isLoading &&
+        canReadScalarVcp(selected, access, caps, mode);
+    final canWrite =
+        selected != null &&
+        access != null &&
+        !capabilityState.isLoading &&
+        canWriteScalarVcp(
+          selected,
+          access,
+          caps,
+          mode,
+          readSucceeded: reading is AsyncData,
+          readFailed: reading?.hasError ?? false,
+        );
+    final knownOptions = switch (featureControl) {
+      ComboBoxListTile(:final options) ||
+      ActionListTile(:final options) => options.keys,
+      _ => null,
+    };
+    final advertised = caps?.vcpValues[selected];
+    final allowedValue =
+        validValue &&
+        isScalarVcpValueAllowed(value, advertised, mode, maximum: maximum) &&
+        (knownOptions == null ||
+            knownOptions.contains(value) ||
+            (advertised?.contains(value) ?? false));
     final name = featureNames(l10n)[selected] ?? t('未知功能', 'Unknown feature');
     final claimed = caps == null
         ? '—'
@@ -77,9 +114,10 @@ class AdvancedVcpPanel extends HookConsumerWidget {
       final code = selected;
       if (code == null ||
           locked ||
-          (write ? (readOnly || !validValue) : writeOnly)) {
+          (write ? (!canWrite || !allowedValue) : !canRead)) {
         return;
       }
+      final active = ref.read(displaySessionProvider).capture();
       lastWrite.value = null;
       if (write &&
           !await confirmRequest(
@@ -91,7 +129,11 @@ class AdvancedVcpPanel extends HookConsumerWidget {
           )) {
         return;
       }
-      if (!context.mounted) return;
+      if (!context.mounted ||
+          !active() ||
+          mode != ref.read(controlModeProvider)) {
+        return;
+      }
       final lock = ref.read(busyProvider((handle, code)).notifier);
       if (lock.state) return;
       lock.state = true;
@@ -106,15 +148,26 @@ class AdvancedVcpPanel extends HookConsumerWidget {
       }
 
       busy.value = true;
-      final diagnostic = ref.read(diagnosticVcpProvider);
       final codeLabel = '0x${hex(code)}';
       try {
         final String message;
         if (write) {
-          await diagnostic.write(handle, code, value!);
-          message = l10n.advancedVcpWriteResult(codeLabel, _formatValue(value));
+          final int target = value!;
+          final feedback = await ref.read(writeVcpProvider)(
+            handle,
+            code,
+            target,
+            maximum: maximum,
+          );
+          final sentMessage = l10n.advancedVcpWriteResult(
+            codeLabel,
+            _formatValue(target),
+          );
+          message = !context.mounted
+              ? sentMessage
+              : '$sentMessage · ${vcpWriteFeedback(t, feedback)}';
         } else {
-          final reading = await diagnostic.read(handle, code);
+          final reading = await ref.refresh(readingProvider!.future);
           message = l10n.advancedVcpReadResult(
             codeLabel,
             _formatValue(reading.currentValue),
@@ -141,10 +194,10 @@ class AdvancedVcpPanel extends HookConsumerWidget {
       initiallyExpanded: initiallyExpanded,
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
+            spacing: 8,
             children: [
               Text(l10n.advancedVcpDescription),
               Wrap(
@@ -152,7 +205,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                 runSpacing: 8,
                 children: [
                   SizedBox(
-                    width: 156,
+                    width: 112,
                     child: FieldLabel(
                       label: l10n.advancedVcpCode,
                       child: TextField(
@@ -160,22 +213,36 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                         controller: codeInput,
                         onChanged: saveDraft,
                         onSubmitted: (_) {
-                          if (!writeOnly && !locked) execute(write: false);
+                          if (canRead && !locked) execute(write: false);
                         },
-                        decoration: InputDecoration(hintText: '0x10'),
+                        decoration: const InputDecoration(
+                          hintText: '0x10',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                        ),
                         enabled: !busy.value,
                       ),
                     ),
                   ),
                   SizedBox(
-                    width: 188,
+                    width: 132,
                     child: FieldLabel(
                       label: l10n.advancedVcpValue,
                       child: TextField(
                         key: const ValueKey('advanced-vcp-value'),
                         controller: valueInput,
                         onChanged: saveDraft,
-                        decoration: InputDecoration(hintText: '50 / 0x32'),
+                        decoration: const InputDecoration(
+                          hintText: '50 / 0x32',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                        ),
                         enabled: !busy.value,
                       ),
                     ),
@@ -187,13 +254,14 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                 runSpacing: 8,
                 children: [
                   M3EButton.filled(
-                    onPressed: busy.value || locked || writeOnly
+                    onPressed: busy.value || locked || !canRead
                         ? null
                         : () => execute(write: false),
                     child: Text(l10n.advancedVcpRead),
                   ),
                   M3EButton.tonal(
-                    onPressed: busy.value || locked || readOnly || !validValue
+                    onPressed:
+                        busy.value || locked || !canWrite || !allowedValue
                         ? null
                         : () => execute(write: true),
                     child: Text(l10n.write),
@@ -204,12 +272,14 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                 Text(l10n.advancedVcpInvalidCode),
               if (valueInput.text.trim().isNotEmpty && !validValue)
                 Text(l10n.advancedVcpInvalidValue),
+              if (validValue && !allowedValue)
+                Text(t('当前模式不允许该值', 'Value unavailable in this mode')),
               if (access != null)
                 Text('$name · ${context.permission(access)} · $claimed'),
               if (busy.value) const LinearProgressIndicator(),
               if (error.value case final message?)
                 ListTile(
-                  leading: const Icon(Icons.error_outline),
+                  leading: const Icon(Icons.error_outline, size: 18),
                   title: Text(message),
                 ),
               if (result.value case final message?)
@@ -222,7 +292,7 @@ class AdvancedVcpPanel extends HookConsumerWidget {
                 ),
               if (lastWrite.value != null &&
                   lastWrite.value == selected &&
-                  !writeOnly)
+                  canRead)
                 M3EButton.tonal(
                   onPressed: locked ? null : () => execute(write: false),
                   child: Text(t('读取验证', 'Read back')),

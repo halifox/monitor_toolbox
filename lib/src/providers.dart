@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:ffi' as ffi;
 import 'dart:isolate';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +10,7 @@ import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api/capabilities_info.dart';
+import 'providers/settings_provider.dart';
 import 'api/ddc_bindings.dart';
 import 'api/ddc_ci_table_reader.dart';
 import 'api/edid_info.dart';
@@ -18,20 +18,14 @@ import 'api/monitor_request_queue.dart';
 import 'api/monitor_edid.dart';
 import 'api/vcp_feature.dart';
 import 'backend/display_backend.dart' as backend;
-import 'backend/preview_backend.dart';
 
 final logicalMonitorsProvider = Provider<List<int>>(logicalMonitors);
 
 /// Unified backend entry point for new screens and domain services.
 /// Existing legacy providers remain available while migration is in progress.
-final displayBackendProvider = Provider<backend.DisplayBackend>((ref) {
-  if (Platform.isMacOS) {
-    final backend = MacPreviewDisplayBackend();
-    ref.onDispose(backend.dispose);
-    return backend;
-  }
-  return _WindowsDisplayBackend(ref);
-});
+final displayBackendProvider = Provider<backend.DisplayBackend>(
+  _WindowsDisplayBackend.new,
+);
 
 class _WindowsDisplayBackend implements backend.DisplayBackend {
   const _WindowsDisplayBackend(this.ref);
@@ -43,13 +37,19 @@ class _WindowsDisplayBackend implements backend.DisplayBackend {
   @override
   Future<List<backend.DisplayDevice>> enumerateDevices() async {
     final devices = <backend.DisplayDevice>[];
-    for (final logical in logicalMonitors(ref)) {
-      for (final physical in physicalMonitors(ref, logical)) {
-        final edid = await monitorEdid(ref, logical);
+    final active = ref.read(displaySessionProvider).capture();
+    for (final logical in ref.read(logicalMonitorsProvider)) {
+      final handles = ref.read(physicalMonitorsProvider(logical));
+      if (handles.isEmpty) continue;
+      final edid = await ref.read(monitorEdidProvider(logical).future);
+      if (!ref.mounted || !active()) throw StateError('Display session ended');
+      for (final physical in handles) {
         devices.add(
           backend.DisplayDevice(
             id: '${edid?.manufacturerCode ?? 'unknown'}-${edid?.productCode ?? logical}-$physical',
-            name: edid?.displayName ?? logicalMonitorName(ref, logical),
+            name:
+                edid?.displayName ??
+                ref.read(logicalMonitorNameProvider(logical)),
             logicalHandle: logical,
             physicalHandle: physical,
             connection: backend.DisplayConnectionState.connected,
@@ -63,13 +63,19 @@ class _WindowsDisplayBackend implements backend.DisplayBackend {
   }
 
   @override
-  Future<CapabilitiesInfo> readCapabilities(backend.DisplayDevice device) => _readCapabilities(device.physicalHandle);
+  Future<CapabilitiesInfo> readCapabilities(backend.DisplayDevice device) =>
+      ref.read(monitorCapabilitiesProvider(device.physicalHandle).future);
 
   @override
-  Future<EdidInfo?> readEdid(backend.DisplayDevice device) async => monitorEdid(ref, device.logicalHandle);
+  Future<EdidInfo?> readEdid(backend.DisplayDevice device) =>
+      ref.read(monitorEdidProvider(device.logicalHandle).future);
 
   @override
-  Future<VcpReadResult> readFeature(backend.DisplayDevice device, int code) => _readVcp(device.physicalHandle, code);
+  Future<VcpReadResult> readFeature(backend.DisplayDevice device, int code) =>
+      ref.read(
+        featureValueProvider((handle: device.physicalHandle, code: code))
+            .future,
+      );
 
   @override
   Future<backend.DisplayOperationResult> writeFeature(
@@ -79,18 +85,30 @@ class _WindowsDisplayBackend implements backend.DisplayBackend {
     int? maximum,
   }) async {
     try {
-      await _writeVcp(device.physicalHandle, code, value);
-      final actual = await _readVcp(device.physicalHandle, code);
+      final result = await ref.read(writeVcpProvider)(
+        device.physicalHandle,
+        code,
+        value,
+        maximum: maximum,
+      );
       return backend.DisplayOperationResult(
-        status: actual.currentValue == value
+        status: result.outcome == WriteOutcome.confirmed
             ? backend.DisplayOperationStatus.confirmed
             : backend.DisplayOperationStatus.sent,
-        message: actual.currentValue == value ? 'Value confirmed' : 'Sent, readback differs',
-        actualValue: actual.currentValue,
+        message: switch (result.outcome) {
+          WriteOutcome.confirmed => 'Value confirmed',
+          WriteOutcome.sent => 'Sent, unverified',
+          WriteOutcome.mismatch => 'Sent, readback differs',
+          WriteOutcome.readFailed => 'Sent, readback failed',
+        },
+        actualValue: result.actual,
+        error: result.error,
       );
     } catch (error) {
       return backend.DisplayOperationResult(
-        status: backend.DisplayOperationStatus.failed,
+        status: error is UnsupportedError
+            ? backend.DisplayOperationStatus.unsupported
+            : backend.DisplayOperationStatus.failed,
         message: 'Windows write failed',
         error: error,
       );
@@ -98,12 +116,18 @@ class _WindowsDisplayBackend implements backend.DisplayBackend {
   }
 
   @override
-  Future<backend.MonitorTiming> readTiming(backend.DisplayDevice device) async => _readTiming(device.physicalHandle);
+  Future<backend.MonitorTiming> readTiming(backend.DisplayDevice device) =>
+      ref.read(monitorTimingProvider(device.physicalHandle).future);
 
   @override
-  Future<backend.DisplayMode?> readDisplayMode(backend.DisplayDevice device) async {
+  Future<backend.DisplayMode?> readDisplayMode(
+    backend.DisplayDevice device,
+  ) async {
     const channel = MethodChannel('monitor_toolbox/display_mode');
-    final values = await channel.invokeListMethod<int>('current', device.logicalHandle);
+    final values = await channel.invokeListMethod<int>(
+      'current',
+      device.logicalHandle,
+    );
     if (values == null || values.length != 3) return null;
     return (width: values[0], height: values[1], hz: values[2]);
   }
@@ -117,7 +141,8 @@ class _WindowsDisplayBackend implements backend.DisplayBackend {
   }
 
   @override
-  Future<void> saveSettings(backend.DisplayDevice device) => _saveSettings(device.physicalHandle);
+  Future<void> saveSettings(backend.DisplayDevice device) =>
+      ref.refresh(saveMonitorSettingsProvider(device.physicalHandle).future);
 
   @override
   Stream<List<backend.DisplayDevice>> watchDevices() => const Stream.empty();
@@ -133,40 +158,13 @@ final logicalMonitorNameProvider = Provider.family<String, int>(
 
 /// Native operations are replaceable so provider behavior can be tested without a display.
 final monitorIoProvider = Provider(
-  (_) => Platform.isMacOS
-      ? _mockMonitorIo
-      : (
-          capabilities: _readCapabilities,
-          timing: _readTiming,
-          read: _readVcp,
-          write: _writeVcp,
-          save: _saveSettings,
-        ),
-);
-
-final _mockValues = <int, int>{
-  0x10: 70,
-  0x12: 80,
-  0x60: 15,
-  0x62: 45,
-  0x8D: 2,
-  0x14: 1,
-  0xD6: 1,
-};
-final _mockMonitorIo = (
-  capabilities: (int _) async => CapabilitiesInfo.parse(
-    '''(prot(monitor)type(LCD)model(MockView Pro)mccs_ver(2.2)cmds(01 02 03 10 12 14 60 62 8D B0 D6 DF)vcp( 10 12 14 60 62 8D D6 DF))''',
+  (_) => (
+    capabilities: _readCapabilities,
+    timing: _readTiming,
+    read: _readVcp,
+    write: _writeVcp,
+    save: _saveSettings,
   ),
-  timing: (int _) async => (horizontalHz: 67, verticalHz: 60, status: 0),
-  read: (int _, int code) async => VcpReadResult(
-    currentValue: _mockValues[code] ?? 50,
-    maximumValue: code == 0x60 ? 31 : 100,
-    codeType: 0,
-  ),
-  write: (int _, int code, int value) async {
-    _mockValues[code] = value;
-  },
-  save: (int _) async {},
 );
 
 // A rescan can reuse a handle before Riverpod rebuilds a cached provider.
@@ -183,6 +181,18 @@ class DisplaySession {
 final displaySessionProvider = Provider((_) => DisplaySession());
 final _monitorRequestQueuesProvider = Provider((_) => MonitorRequestQueues());
 
+Future<T> _runMonitorRequest<T>(
+  Ref ref,
+  int handle,
+  Future<T> Function() request,
+) {
+  final active = ref.read(displaySessionProvider).capture();
+  return ref.read(_monitorRequestQueuesProvider).run(handle, () {
+    if (!ref.mounted || !active()) throw StateError('Display session ended');
+    return request();
+  });
+}
+
 /// A vendor backend can supply a raw transport for a verified physical handle.
 final ddcCiTransportProvider = Provider.family<DdcCiTransport?, int>(
   (_, _) => null,
@@ -194,31 +204,23 @@ final tableVcpProvider = FutureProvider.autoDispose
       if (transport == null) {
         throw UnsupportedError('This display has no raw DDC/CI transport');
       }
-      return ref
-          .watch(_monitorRequestQueuesProvider)
-          .run(
-            feature.handle,
-            () => DdcCiTableReader(transport).read(feature.code),
-          );
+      return _runMonitorRequest(
+        ref,
+        feature.handle,
+        () => DdcCiTableReader(transport).read(feature.code),
+      );
     }, retry: (_, _) => null);
 
 final monitorCapabilitiesProvider =
     FutureProvider.family<CapabilitiesInfo, int>((ref, handle) {
       final io = ref.watch(monitorIoProvider);
-      return ref
-          .watch(_monitorRequestQueuesProvider)
-          .run(handle, () => io.capabilities(handle));
+      return _runMonitorRequest(ref, handle, () => io.capabilities(handle));
     }, retry: (_, _) => null);
 
 typedef DisplayMode = ({int width, int height, int hz});
 
 final displayModeProvider = FutureProvider.autoDispose
     .family<DisplayMode?, int>((ref, logical) async {
-      if (Platform.isMacOS) {
-        return logical == 1
-            ? (width: 2560, height: 1440, hz: 60)
-            : (width: 3840, height: 2160, hz: 60);
-      }
       const channel = MethodChannel('monitor_toolbox/display_mode');
       final values = await channel.invokeListMethod<int>('current', logical);
       if (values == null ||
@@ -235,9 +237,7 @@ typedef MonitorTiming = ({int horizontalHz, int verticalHz, int status});
 final monitorTimingProvider = FutureProvider.autoDispose
     .family<MonitorTiming, int>((ref, handle) {
       final io = ref.watch(monitorIoProvider);
-      return ref
-          .watch(_monitorRequestQueuesProvider)
-          .run(handle, () => io.timing(handle));
+      return _runMonitorRequest(ref, handle, () => io.timing(handle));
     }, retry: (_, _) => null);
 
 Future<MonitorTiming> _readTiming(int handle) => Isolate.run(
@@ -269,6 +269,11 @@ final featureValueProvider =
     ) async {
       final io = ref.watch(monitorIoProvider);
       final queues = ref.watch(_monitorRequestQueuesProvider);
+      final active = ref.read(displaySessionProvider).capture();
+      final mode = ref.read(controlModeProvider);
+      ref.watch(
+        controlModeProvider.select((m) => m == VcpControlMode.standard),
+      );
       final capabilities = await _optionalCapabilities(
         ref.watch(monitorCapabilitiesProvider(feature.handle).future),
       );
@@ -279,23 +284,63 @@ final featureValueProvider =
       if (access != VcpAccess.readOnly && access != VcpAccess.readWrite) {
         throw UnsupportedError('VCP ${hex(feature.code)} has no scalar read');
       }
-      if (!canProbeVcp(feature.code, capabilities)) {
+      if (!canReadScalarVcp(feature.code, access, capabilities, mode)) {
         throw UnsupportedError('VCP ${hex(feature.code)} was not advertised');
       }
       if (!ref.mounted) throw StateError('VCP read was disposed');
-      return queues.run(
-        feature.handle,
-        () => io.read(feature.handle, feature.code),
-      );
+      return queues.run(feature.handle, () {
+        if (!ref.mounted || !active()) throw StateError('VCP read cancelled');
+        return io.read(feature.handle, feature.code);
+      });
     }, retry: (_, _) => null);
 
 bool canProbeVcp(int code, CapabilitiesInfo? capabilities) {
-  final advertised = capabilities?.vcpCodes;
-  if (advertised != null && advertised.isNotEmpty) {
-    return advertised.contains(code);
-  }
+  if (capabilities != null) return capabilities.vcpCodes.contains(code);
   return const {0x10, 0x12, 0x60, 0x62, 0xD6, 0xDF}.contains(code);
 }
+
+bool canReadScalarVcp(
+  int code,
+  VcpAccess access,
+  CapabilitiesInfo? capabilities,
+  VcpControlMode mode,
+) =>
+    (access == VcpAccess.readOnly || access == VcpAccess.readWrite) &&
+    (mode != VcpControlMode.standard || canProbeVcp(code, capabilities));
+
+bool canWriteScalarVcp(
+  int code,
+  VcpAccess access,
+  CapabilitiesInfo? capabilities,
+  VcpControlMode mode, {
+  required bool readSucceeded,
+  bool readFailed = false,
+}) {
+  final declared = capabilities?.vcpCodes.contains(code) ?? false;
+  return switch (access) {
+    VcpAccess.writeOnly => declared || mode == VcpControlMode.force,
+    VcpAccess.readWrite => switch (mode) {
+      VcpControlMode.standard => canProbeVcp(code, capabilities) && !readFailed,
+      VcpControlMode.probe => readSucceeded || (declared && !readFailed),
+      VcpControlMode.force => true,
+    },
+    _ => false,
+  };
+}
+
+bool isScalarVcpValueAllowed(
+  int value,
+  Set<int>? advertisedValues,
+  VcpControlMode mode, {
+  int? maximum,
+}) =>
+    value >= 0 &&
+    value <= 0xFFFF &&
+    (maximum == null || value <= maximum) &&
+    (mode == VcpControlMode.force ||
+        advertisedValues == null ||
+        advertisedValues.isEmpty ||
+        advertisedValues.contains(value));
 
 /// Native write failures throw. Successful submissions may still lack verification.
 enum WriteOutcome { confirmed, sent, mismatch, readFailed }
@@ -308,21 +353,35 @@ final writeVcpProvider = Provider((ref) {
   final queues = ref.watch(_monitorRequestQueuesProvider);
   return (int handle, int code, int value, {int? maximum}) async {
     final active = ref.read(displaySessionProvider).capture();
+    final mode = ref.read(controlModeProvider);
     final capabilities = await _optionalCapabilities(
       ref.read(monitorCapabilitiesProvider(handle).future),
     );
     final access = vcpAccess(code, version: capabilities?.mccsVersion);
-    if ((access != VcpAccess.readWrite && access != VcpAccess.writeOnly) ||
-        !canProbeVcp(code, capabilities) ||
-        (access == VcpAccess.writeOnly &&
-            !(capabilities?.vcpCodes.contains(code) ?? false))) {
+    if (!ref.mounted || !active()) throw StateError('Display session ended');
+    final reading = featureValueProvider((handle: handle, code: code));
+    bool permitted() {
+      final cached = ref.read(reading.exists) ? ref.read(reading) : null;
+      return mode == ref.read(controlModeProvider) &&
+          canWriteScalarVcp(
+            code,
+            access,
+            capabilities,
+            mode,
+            readSucceeded: cached is AsyncData<VcpReadResult>,
+            readFailed: cached?.hasError ?? false,
+          );
+    }
+
+    if (!permitted()) {
       throw UnsupportedError('VCP ${hex(code)} has no supported scalar write');
     }
-    final options = capabilities?.vcpValues[code];
-    if (value < 0 ||
-        value > 0xFFFF ||
-        (maximum != null && value > maximum) ||
-        (options != null && options.isNotEmpty && !options.contains(value))) {
+    if (!isScalarVcpValueAllowed(
+      value,
+      capabilities?.vcpValues[code],
+      mode,
+      maximum: maximum,
+    )) {
       throw RangeError.value(
         value,
         'value',
@@ -335,10 +394,18 @@ final writeVcpProvider = Provider((ref) {
       if (!active() || !ref.mounted) {
         throw StateError('Display session ended');
       }
+      if (!permitted()) throw StateError('Control policy changed');
       return io.write(handle, code, value);
     });
-    if (!active() || !ref.mounted || code == 0x60 || code == 0xD6) return sent;
+    if (!active() ||
+        !ref.mounted ||
+        code == 0x60 ||
+        code == 0xD0 ||
+        code == 0xD6) {
+      return sent;
+    }
 
+    if (!ref.read(toolboxSettingsProvider).autoReadAfterWrite) return sent;
     final affected = _vcpValuesAffectedByWrite(
       ref,
       handle,
@@ -363,11 +430,13 @@ final writeVcpProvider = Provider((ref) {
             );
           }
         } catch (error) {
-          feedback = (
-            outcome: WriteOutcome.readFailed,
-            actual: null,
-            error: error,
-          );
+          if (affectedCode == code) {
+            feedback = (
+              outcome: WriteOutcome.readFailed,
+              actual: null,
+              error: error,
+            );
+          }
         }
       }),
     );
@@ -391,7 +460,7 @@ final diagnosticVcpProvider =
           if (access == VcpAccess.writeOnly || access == VcpAccess.table) {
             throw UnsupportedError('VCP ${hex(code)} has no scalar read');
           }
-          return queues.run(handle, () => io.read(handle, code));
+          return _runMonitorRequest(ref, handle, () => io.read(handle, code));
         },
         write: (int handle, int code, int value) async {
           final access = _diagnosticVcpAccess(ref, handle, code);
@@ -406,7 +475,13 @@ final diagnosticVcpProvider =
             }
             return io.write(handle, code, value);
           });
-          if (!active() || !ref.mounted || code == 0x60 || code == 0xD6) return;
+          if (!active() ||
+              !ref.mounted ||
+              code == 0x60 ||
+              code == 0xD0 ||
+              code == 0xD6) {
+            return;
+          }
 
           for (final affected in _vcpValuesAffectedByWrite(
             ref,
@@ -459,13 +534,7 @@ Set<int> _activeVcpCodes(Ref ref, int handle) => ref.container
 final saveMonitorSettingsProvider = FutureProvider.autoDispose
     .family<void, int>((ref, handle) {
       final io = ref.watch(monitorIoProvider);
-      final active = ref.read(displaySessionProvider).capture();
-      return ref.watch(_monitorRequestQueuesProvider).run(handle, () {
-        if (!active() || !ref.mounted) {
-          throw StateError('Display session ended');
-        }
-        return io.save(handle);
-      });
+      return _runMonitorRequest(ref, handle, () => io.save(handle));
     }, retry: (_, _) => null);
 
 final monitorEdidProvider = FutureProvider.family<EdidInfo?, int>(monitorEdid);
@@ -481,7 +550,6 @@ final monitorEdidProvider = FutureProvider.family<EdidInfo?, int>(monitorEdid);
 ///
 /// 返回值: 逻辑监视器句柄（HMONITOR）列表
 List<int> logicalMonitors(Ref ref) {
-  if (Platform.isMacOS) return const [1, 2];
   debugPrint('[Provider] logicalMonitors: 开始枚举逻辑监视器');
   final List<int> localMonitors = [];
   final callable = ffi.NativeCallable<MonitorEnumProcNative>.isolateLocal((
@@ -493,7 +561,15 @@ List<int> logicalMonitors(Ref ref) {
     debugPrint(
       '[Provider] logicalMonitors: 发现监视器句柄 0x${hMonitor.toRadixString(16)}',
     );
-    localMonitors.add(hMonitor);
+    using((arena) {
+      final info = arena<MonitorInfoEx>();
+      info.ref.cbSize = ffi.sizeOf<MonitorInfoEx>();
+      if (getMonitorInfoW(hMonitor, info) != 0 && info.ref.dwFlags & 1 != 0) {
+        localMonitors.insert(0, hMonitor);
+      } else {
+        localMonitors.add(hMonitor);
+      }
+    });
     return 1;
   }, exceptionalReturn: 0);
   try {
@@ -531,7 +607,6 @@ List<int> logicalMonitors(Ref ref) {
 ///
 /// 异常: 如果获取失败则抛出 StateError
 List<int> physicalMonitors(Ref ref, int hMonitor) {
-  if (Platform.isMacOS) return [hMonitor * 10];
   debugPrint(
     '[Provider] physicalMonitors: 开始获取物理监视器, hMonitor=0x${hMonitor.toRadixString(16)}',
   );
@@ -614,9 +689,6 @@ List<int> physicalMonitors(Ref ref, int hMonitor) {
 ///
 /// 异常: 如果获取失败则抛出 StateError
 String logicalMonitorName(Ref ref, int hMonitor) {
-  if (Platform.isMacOS) {
-    return hMonitor == 1 ? 'MockView Pro 27' : 'MockView Studio 32';
-  }
   debugPrint(
     '[Provider] logicalMonitorName: 开始获取监视器名称, hMonitor=0x${hMonitor.toRadixString(16)}',
   );

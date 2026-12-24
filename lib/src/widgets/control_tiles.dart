@@ -13,26 +13,42 @@ import 'package:monitor_toolbox/src/api/vcp_feature.dart';
 import 'package:monitor_toolbox/src/api/capabilities_info.dart';
 
 import 'workspace.dart';
+import '../providers/settings_provider.dart';
 
 import 'package:flutter/services.dart';
 
+String vcpWriteFeedback(
+  String Function(String zh, String en) translate,
+  WriteResult result,
+) => switch (result.outcome) {
+  WriteOutcome.confirmed => translate('回读已确认', 'Confirmed'),
+  WriteOutcome.sent => translate('命令已发送，未确认', 'Sent, unverified'),
+  WriteOutcome.mismatch =>
+    '${translate("设备返回", "Device returned")} ${result.actual}',
+  WriteOutcome.readFailed =>
+    '${translate("已写入，回读失败", "Written, readback failed")} · ${result.error}',
+};
+
 ({
   bool pending,
-  Future<void> Function(int value, {int? maximum, String? action}) submit,
+  Future<WriteResult?> Function(int value, {int? maximum, String? action})
+  submit,
 })
 _useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
   final key = busyProvider((handle, code));
   final pending = ref.watch(key);
-  final t = context.tr;
+  final chinese = Localizations.localeOf(context).languageCode == 'zh';
+  String t(String zh, String en) => chinese ? zh : en;
   return (
     pending: pending,
     submit: (value, {maximum, action}) async {
-      if (ref.read(key)) return;
+      if (ref.read(key)) return null;
+      final active = ref.read(displaySessionProvider).capture();
       if (action != null &&
           !await confirmRequest(context, handle, code, value, action)) {
-        return;
+        return null;
       }
-      if (!context.mounted || ref.read(key)) return;
+      if (!context.mounted || !active() || ref.read(key)) return null;
       final lock = ref.read(key.notifier);
       final status = ref.read(statusProvider(handle).notifier);
       final row = ref.read(feedbackProvider((handle, code)).notifier);
@@ -43,14 +59,13 @@ _useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
       final last = previous == null
           ? ''
           : ' · ${t("上次读取", "Last read")} $previous';
-      final id = '0x${hex(code)} → $value';
+      final id = ref.read(controlModeProvider) == VcpControlMode.standard
+          ? '$value'
+          : '0x${hex(code)} → $value';
       lock.state = true;
       status.state = '$id · ${t("正在写入", "Writing…")}';
       row.state = '${status.state}$last';
-      final ok = t('回读已确认', 'Confirmed');
-      final sent = t('命令已发送，未确认', 'Sent, unverified');
       final lost = t('已写入，回读失败', 'Written, readback failed');
-      final different = t('设备返回', 'Device returned');
       final failed = t('写入失败', 'Write failed');
       try {
         final result = await ref.read(writeVcpProvider)(
@@ -59,13 +74,8 @@ _useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
           value,
           maximum: maximum,
         );
-        if (!status.mounted) return;
-        final message = switch (result.outcome) {
-          WriteOutcome.confirmed => ok,
-          WriteOutcome.sent => sent,
-          WriteOutcome.mismatch => '$different ${result.actual}',
-          WriteOutcome.readFailed => '$lost · ${result.error}',
-        };
+        if (!status.mounted) return null;
+        final message = vcpWriteFeedback(t, result);
         status.state = '$id · $message';
         if (row.mounted) {
           row.state = switch (result.outcome) {
@@ -74,9 +84,11 @@ _useVcpWrite(BuildContext context, WidgetRef ref, int handle, int code) {
             _ => status.state,
           };
         }
+        return result;
       } catch (e) {
         if (status.mounted) status.state = '$id · $failed · $e';
         if (row.mounted) row.state = '$id · $failed$last';
+        return null;
       } finally {
         if (lock.mounted) lock.state = false;
       }
@@ -97,11 +109,14 @@ Widget? readProblem(
     return _ControlRow(
       title: title,
       control: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(context.tr('读取失败', 'Read failed')),
           Tooltip(
             message: data.error.toString(),
             child: M3EButton.tonal(
+              size: M3EButtonSize.xs,
               onPressed: () {
                 ref.invalidate(feedbackProvider((handle, code)));
                 ref.invalidate(
@@ -209,29 +224,25 @@ class _ControlRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final stacked = constraints.maxWidth < 480;
+        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final stacked = constraints.maxWidth < 360 * textScale;
         final label = Text(
           title,
-          style: Theme.of(context).textTheme.titleSmall,
+          style: Theme.of(context).textTheme.bodyMedium,
         );
         return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+          padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
           child: stacked
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 8,
+                  spacing: 4,
                   children: [label, control],
                 )
               : Row(
+                  spacing: 10,
                   children: [
-                    Expanded(flex: 2, child: label),
-                    Expanded(
-                      flex: 3,
-                      child: Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: control,
-                      ),
-                    ),
+                    SizedBox(width: 128 * textScale, child: label),
+                    Expanded(child: control),
                   ],
                 ),
         );
@@ -281,7 +292,7 @@ class SiderListTile extends HookConsumerWidget {
     final write = _useVcpWrite(context, ref, handle, code);
     final provider = featureValueProvider((handle: handle, code: code));
     final vcpReadResult = ref.watch(provider);
-    final maximum = vcpReadResult.value?.maximumValue ?? 100;
+    final maximum = vcpReadResult.value?.maximumValue ?? 0;
     final value =
         draft.value ?? vcpReadResult.value?.currentValue.toDouble() ?? 0;
     final enabled = vcpReadResult.hasValue && maximum > 0 && !write.pending;
@@ -298,11 +309,17 @@ class SiderListTile extends HookConsumerWidget {
     final timer = useRef<Timer?>(null);
     final focused = useState(false);
     final pointer = useRef<int?>(null);
+    final cancelled = useRef(false);
+    final unverified = useRef<int?>(null);
     final sliderFocus = useFocusNode(
       descendantsAreFocusable: false,
       canRequestFocus: enabled,
     );
 
+    useEffect(() {
+      unverified.value = null;
+      return null;
+    }, [vcpReadResult.value]);
     useEffect(() {
       editor.text = write.pending && draft.value != null
           ? draft.value!.round().toString()
@@ -310,14 +327,29 @@ class SiderListTile extends HookConsumerWidget {
       return () => timer.value?.cancel();
     }, [reading, write.pending, enabled]);
     if (problem != null) return problem;
+    void cancel() {
+      timer.value?.cancel();
+      cancelled.value = pointer.value != null;
+      draft.value = null;
+      editor.text = reading?.toString() ?? '';
+    }
+
     void preview(double v) {
+      if (cancelled.value) return;
       draft.value = v;
       editor.text = v.round().toString();
     }
 
     Future<void> commit(double v) async {
       timer.value?.cancel();
-      await write.submit(v.round(), maximum: maximum);
+      final target = v.round();
+      if ((unverified.value ?? reading) != target) {
+        final result = await write.submit(target, maximum: maximum);
+        if (result?.outcome == WriteOutcome.sent ||
+            result?.outcome == WriteOutcome.readFailed) {
+          unverified.value = target;
+        }
+      }
       if (context.mounted) {
         draft.value = null;
         editor.text = ref.read(provider).value?.currentValue.toString() ?? '';
@@ -343,9 +375,7 @@ class SiderListTile extends HookConsumerWidget {
                 if (e is KeyUpEvent || !enabled) return KeyEventResult.ignored;
                 final key = e.logicalKey;
                 if (key == LogicalKeyboardKey.escape) {
-                  timer.value?.cancel();
-                  draft.value = null;
-                  editor.text = '$reading';
+                  cancel();
                   return KeyEventResult.handled;
                 }
                 if (![
@@ -383,14 +413,14 @@ class SiderListTile extends HookConsumerWidget {
                       return;
                     }
                     pointer.value = event.pointer;
+                    cancelled.value = false;
                     timer.value?.cancel();
                     sliderFocus.requestFocus();
                   },
                   onPointerCancel: (event) {
                     if (pointer.value != event.pointer) return;
                     pointer.value = null;
-                    draft.value = null;
-                    editor.text = '$reading';
+                    cancel();
                   },
                   // M3E also ends a tap when a drag takes over. Submit only
                   // after the release event and its gesture callbacks complete.
@@ -401,40 +431,53 @@ class SiderListTile extends HookConsumerWidget {
                         return;
                       }
                       pointer.value = null;
+                      cancelled.value = false;
                       final latest = draft.value;
                       if (latest != null) commit(latest);
                     });
                   },
-                  child: M3ESlider(
-                    size: M3ESliderSize.s,
-                    enabled: enabled,
-                    semanticLabel: title,
-                    label: value.toStringAsFixed(0),
-                    min: 0,
-                    max: maximum.toDouble(),
-                    value: value.clamp(0, maximum.toDouble()),
-                    onChanged: enabled ? preview : null,
+                  child: SizedBox(
+                    height: 48,
+                    child: M3ESlider(
+                      size: M3ESliderSize.xs,
+                      trackThickness: 6,
+                      cornerRadius: 3,
+                      thumbLength: 20,
+                      dotSize: 2,
+                      enabled: enabled,
+                      semanticLabel: title,
+                      label: value.toStringAsFixed(0),
+                      min: 0,
+                      max: maximum.toDouble(),
+                      value: value.clamp(0, maximum.toDouble()),
+                      onChanged: enabled ? preview : null,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
           SizedBox(
-            width: 72,
+            width: 60,
             child: CallbackShortcuts(
               bindings: {
-                const SingleActivator(LogicalKeyboardKey.escape): () {
-                  editor.text = '$reading';
-                  draft.value = null;
-                  timer.value?.cancel();
-                },
+                const SingleActivator(LogicalKeyboardKey.escape): cancel,
               },
               child: TextField(
                 controller: editor,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 textAlign: TextAlign.center,
-                decoration: const InputDecoration(
+                style: Theme.of(context).textTheme.bodyMedium,
+                decoration: InputDecoration(
                   isDense: true,
-                  border: OutlineInputBorder(),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
                 enabled: enabled,
                 onSubmitted: (s) {
@@ -450,7 +493,7 @@ class SiderListTile extends HookConsumerWidget {
               ),
             ),
           ),
-          Text(' / $maximum'),
+          Text('/ $maximum', style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );
@@ -474,6 +517,8 @@ class ComboBoxListTile extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    final mode = ref.watch(controlModeProvider);
+    final force = mode == VcpControlMode.force;
     final write = _useVcpWrite(context, ref, handle, code);
     final capabilities = ref.watch(monitorCapabilitiesProvider(handle)).value;
     final access = vcpAccess(code, version: capabilities?.mccsVersion);
@@ -484,82 +529,131 @@ class ComboBoxListTile extends HookConsumerWidget {
     final problem = readProblem(context, ref, handle, code, title, readResult);
     final canWrite =
         !write.pending &&
-        switch (access) {
-          VcpAccess.writeOnly => capabilities?.vcpCodes.contains(code) ?? false,
-          VcpAccess.readWrite => readResult?.hasValue ?? false,
-          _ => false,
-        };
-    final allowed = enabledValues ?? capabilities?.vcpValues[code];
+        canWriteScalarVcp(
+          code,
+          access,
+          capabilities,
+          mode,
+          readSucceeded: readResult is AsyncData<VcpReadResult>,
+          readFailed: readResult?.hasError ?? false,
+        );
+    final advertised = capabilities?.vcpValues[code];
+    final allowed = enabledValues ?? advertised;
     final current = readResult?.value?.currentValue;
     final staged = useState<int?>(null);
+    final unverified = useState(false);
     final risky = const {0x60, 0xD0, 0xD6}.contains(code);
-    if (problem != null) return problem;
+    useEffect(() {
+      unverified.value = false;
+      return null;
+    }, [readResult?.value]);
+    if (problem != null && !(force && readResult?.hasError == true)) {
+      return problem;
+    }
     final optionEntries = <int, String>{
-      ...options,
-      if (allowed != null)
-        for (final value in allowed)
+      for (final entry in options.entries)
+        if (isScalarVcpValueAllowed(entry.key, allowed, mode) ||
+            entry.key == current)
+          entry.key: entry.value,
+      if ((force ? advertised : allowed) case final deviceOptions?)
+        for (final value in deviceOptions)
           if (!options.containsKey(value))
             value: '0x${value.toRadixString(16).toUpperCase()}',
       if (current != null && !options.containsKey(current))
         current: '0x${current.toRadixString(16).toUpperCase()}',
-    }.entries;
+    };
+    final theme = Theme.of(context);
+    final dropdown = DropdownButton<int>(
+      isExpanded: true,
+      style: theme.textTheme.bodyMedium,
+      borderRadius: BorderRadius.circular(12),
+      hint: Text(l10n.unavailable),
+      value: optionEntries.containsKey(staged.value) ? staged.value : current,
+      onChanged: canWrite
+          ? (value) async {
+              if (risky) {
+                staged.value = value;
+              } else if (value != null) {
+                await write.submit(value);
+              }
+            }
+          : null,
+      items: optionEntries.entries.map((entry) {
+        final isEnabled = isScalarVcpValueAllowed(entry.key, allowed, mode);
+        return DropdownMenuItem<int>(
+          value: entry.key,
+          enabled: canWrite && isEnabled,
+          child: Tooltip(
+            message: entry.value,
+            child: Text(
+              entry.value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        );
+      }).toList(),
+    );
+    final apply = M3EButton.tonal(
+      size: M3EButtonSize.xs,
+      decoration: const M3EButtonDecoration(
+        padding: EdgeInsets.symmetric(horizontal: 12),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      onPressed:
+          canWrite &&
+              staged.value != null &&
+              staged.value != current &&
+              isScalarVcpValueAllowed(staged.value!, allowed, mode)
+          ? () async {
+              final target = staged.value!;
+              final result = await write.submit(
+                target,
+                action:
+                    '$title · ${options[current] ?? current ?? "—"} → ${options[target] ?? target}',
+              );
+              if (context.mounted) {
+                staged.value = null;
+                unverified.value = result?.outcome == WriteOutcome.sent;
+              }
+            }
+          : null,
+      child: Text(context.tr('应用…', 'Apply…')),
+    );
     return _ControlRow(
       title: title,
-      control: Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        children: [
-          if (risky)
-            Text(
-              '${context.tr("上次读取", "Last read")} · ${options[current] ?? current ?? "—"}',
-            ),
-          DropdownButton<int>(
-            isExpanded: true,
-            borderRadius: BorderRadius.circular(16),
-            hint: Text(l10n.unavailable),
-            value: staged.value ?? current,
-            onChanged: canWrite
-                ? (value) async {
-                    if (risky) {
-                      staged.value = value;
-                    } else if (value != null) {
-                      await write.submit(value);
-                    }
-                  }
-                : null,
-            items: optionEntries.map((entry) {
-              final bool isEnabled =
-                  allowed == null ||
-                  allowed.isEmpty ||
-                  allowed.contains(entry.key);
-              return DropdownMenuItem<int>(
-                value: entry.key,
-                enabled: canWrite && isEnabled,
-                child: Text(
-                  entry.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              );
-            }).toList(),
-          ),
-          if (risky)
-            M3EButton.tonal(
-              onPressed: canWrite && staged.value != null
-                  ? () async {
-                      final target = staged.value!;
-                      await write.submit(
-                        target,
-                        action:
-                            '$title · ${options[current] ?? current ?? "—"} → ${options[target] ?? target}',
+      control: risky
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if ((staged.value != null && staged.value != current) ||
+                    unverified.value)
+                  Text(
+                    '${context.tr("上次读取", "Last read")} · ${optionEntries[current] ?? "—"}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final scale =
+                        MediaQuery.textScalerOf(context).scale(14) / 14;
+                    if (constraints.maxWidth < 190 * scale) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [dropdown, apply],
                       );
-                      if (context.mounted) staged.value = null;
                     }
-                  : null,
-              child: Text(context.tr('应用…', 'Apply…')),
-            ),
-        ],
-      ),
+                    return Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(child: dropdown),
+                        apply,
+                      ],
+                    );
+                  },
+                ),
+              ],
+            )
+          : dropdown,
     );
   }
 }
@@ -582,6 +676,8 @@ class NumericListTile extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final controller = useTextEditingController();
+    final mode = ref.watch(controlModeProvider);
+    final force = mode == VcpControlMode.force;
     final write = _useVcpWrite(context, ref, handle, code);
     final capabilities = ref.watch(monitorCapabilitiesProvider(handle)).value;
     final access = vcpAccess(code, version: capabilities?.mccsVersion);
@@ -591,24 +687,45 @@ class NumericListTile extends HookConsumerWidget {
     final problem = readProblem(context, ref, handle, code, title, readResult);
     final canWrite =
         !write.pending &&
-        switch (access) {
-          VcpAccess.writeOnly => capabilities?.vcpCodes.contains(code) ?? false,
-          VcpAccess.readWrite => readResult?.hasValue ?? false,
-          _ => false,
-        };
+        canWriteScalarVcp(
+          code,
+          access,
+          capabilities,
+          mode,
+          readSucceeded: readResult is AsyncData<VcpReadResult>,
+          readFailed: readResult?.hasError ?? false,
+        );
     final current = readResult?.value;
     useEffect(() {
       if (current != null) controller.text = transform(current);
       return null;
     }, [current]);
-    if (problem != null) return problem;
+    if (problem != null && !(force && readResult?.hasError == true)) {
+      return problem;
+    }
     return _ControlRow(
       title: title,
       control: Wrap(
         spacing: 8,
         runSpacing: 4,
         children: <Widget>[
-          SizedBox(width: 130, child: TextField(controller: controller)),
+          SizedBox(
+            width: 84,
+            child: TextField(
+              controller: controller,
+              style: Theme.of(context).textTheme.bodyMedium,
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
           M3EButton.filled(
             onPressed: canWrite
                 ? () async {
@@ -647,66 +764,93 @@ class ActionListTile extends HookConsumerWidget {
     this.title,
     this.options, {
     super.key,
+    this.showTitle = true,
   });
   final int handle;
   final int code;
   final String title;
   final Map<int, String> options;
+  final bool showTitle;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(controlModeProvider);
+    final force = mode == VcpControlMode.force;
     final write = _useVcpWrite(context, ref, handle, code);
-    final capabilities = ref.watch(monitorCapabilitiesProvider(handle));
-    final access = vcpAccess(code, version: capabilities.value?.mccsVersion);
-    final canWrite = switch (access) {
-      VcpAccess.writeOnly =>
-        capabilities.value?.vcpCodes.contains(code) ?? false,
-      VcpAccess.readWrite =>
-        ref.watch(featureValueProvider((handle: handle, code: code))).hasValue,
-      _ => false,
-    };
-    final allowed = capabilities.value?.vcpValues[code];
-    if (access == VcpAccess.readWrite) {
-      final read = ref.watch(
-        featureValueProvider((handle: handle, code: code)),
-      );
-      final problem = readProblem(context, ref, handle, code, title, read);
-      if (problem != null) return problem;
-    }
-    return _ControlRow(
-      title: title,
-      control: Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: <Widget>[
-          if (code == 0x8D)
-            Text(
-              options[ref
-                      .watch(featureValueProvider((handle: handle, code: code)))
-                      .value
-                      ?.currentValue] ??
-                  '—',
-            ),
-          ...options.entries.map((item) {
-            return M3EButton.tonal(
-              onPressed:
-                  canWrite &&
-                      !write.pending &&
-                      (allowed == null ||
-                          allowed.isEmpty ||
-                          allowed.contains(item.key))
-                  ? () => write.submit(
-                      item.key,
-                      action: const {1, 4, 5, 6, 8, 10, 0xB0}.contains(code)
-                          ? '$title · ${item.value}'
-                          : null,
-                    )
-                  : null,
-              child: Text(item.value),
-            );
-          }),
-        ],
-      ),
+    final capabilities = ref.watch(monitorCapabilitiesProvider(handle)).value;
+    final access = vcpAccess(code, version: capabilities?.mccsVersion);
+    final read = access == VcpAccess.readWrite
+        ? ref.watch(featureValueProvider((handle: handle, code: code)))
+        : null;
+    final canWrite = canWriteScalarVcp(
+      code,
+      access,
+      capabilities,
+      mode,
+      readSucceeded: read is AsyncData<VcpReadResult>,
+      readFailed: read?.hasError ?? false,
     );
+    final advertised = capabilities?.vcpValues[code];
+    final allowed = force ? null : advertised;
+    final requiresConfirmation = const {1, 4, 5, 6, 8, 10, 0xB0}.contains(code);
+    final actionOptions = {
+      ...options,
+      if (force && !requiresConfirmation && advertised != null)
+        for (final value in advertised)
+          if (!options.containsKey(value)) value: '0x${hex(value)}',
+    };
+    if (read != null) {
+      final problem = readProblem(context, ref, handle, code, title, read);
+      if (problem != null && !(force && read.hasError)) return problem;
+      if (code == 0x8D &&
+          read.hasValue &&
+          !read.hasError &&
+          (allowed == null || allowed.isEmpty || allowed.containsAll([1, 2])) &&
+          actionOptions.length == 2) {
+        return _ControlRow(
+          title: title,
+          control: M3ESwitch(
+            semanticLabel: title,
+            value: read.value!.currentValue == 1,
+            onChanged: write.pending ? null : (v) => write.submit(v ? 1 : 2),
+          ),
+        );
+      }
+    }
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        if (code == 0x8D) Text(options[read?.value?.currentValue] ?? '—'),
+        ...actionOptions.entries
+            .where(
+              (item) =>
+                  mode != VcpControlMode.standard ||
+                  allowed == null ||
+                  allowed.isEmpty ||
+                  allowed.contains(item.key),
+            )
+            .map((item) {
+              return M3EButton.tonal(
+                onPressed:
+                    canWrite &&
+                        !write.pending &&
+                        (allowed == null ||
+                            allowed.isEmpty ||
+                            allowed.contains(item.key))
+                    ? () => write.submit(
+                        item.key,
+                        action: requiresConfirmation
+                            ? '$title · ${item.value}'
+                            : null,
+                      )
+                    : null,
+                child: Text(item.value),
+              );
+            }),
+      ],
+    );
+    return showTitle ? _ControlRow(title: title, control: actions) : actions;
   }
 }
 

@@ -6,8 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:monitor_toolbox/l10n/app_localizations.dart';
+import 'package:monitor_toolbox/src/api/capabilities_info.dart';
 import 'package:monitor_toolbox/src/api/vcp_read_result.dart';
 import 'package:monitor_toolbox/src/providers.dart';
+import 'package:monitor_toolbox/src/providers/settings_provider.dart';
 import 'package:monitor_toolbox/src/widgets/advanced_vcp_panel.dart';
 
 void main() {
@@ -24,12 +26,18 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          diagnosticVcpProvider.overrideWithValue((read: read, write: write)),
+          monitorIoProvider.overrideWithValue((
+            capabilities: (_) async => CapabilitiesInfo.parse('(vcp(10))'),
+            timing: (_) async => (horizontalHz: 0, verticalHz: 0, status: 0),
+            read: read,
+            write: write,
+            save: (_) async {},
+          )),
         ],
         child: M3EMaterialApp(
           data: M3EThemeData.light(),
           localizationsDelegates: [AppLocalizations.delegate],
-          home: Scaffold(body: AdvancedVcpPanel(42)),
+          home: const Scaffold(body: AdvancedVcpPanel(42)),
         ),
       ),
     );
@@ -38,6 +46,64 @@ void main() {
     await tester.tap(find.text('Advanced VCP diagnostics'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('advanced writes follow standard, probe and force policy', (
+    tester,
+  ) async {
+    final requests = <(int, int, int?)>[];
+    await showPanel(
+      tester,
+      read: (handle, code) async {
+        requests.add((handle, code, null));
+        return const VcpReadResult(
+          currentValue: 40,
+          maximumValue: 100,
+          codeType: 1,
+        );
+      },
+      write: (handle, code, value) async => requests.add((handle, code, value)),
+    );
+    final container = ProviderScope.containerOf(tester.element(codeField));
+    final settings = container.read(toolboxSettingsProvider.notifier);
+    settings.update((s) => s.copyWith(autoReadAfterWrite: false));
+    final read = find.widgetWithText(M3EButton, 'Read');
+    final write = find.widgetWithText(M3EButton, 'Write');
+    bool enabled(Finder finder) =>
+        tester.widget<M3EButton>(finder).onPressed != null;
+    Future<void> submit() async {
+      await tester.ensureVisible(write);
+      await tester.tap(write);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(codeField, '87');
+    await tester.enterText(valueField, '45');
+    await tester.pumpAndSettle();
+    expect(enabled(read), isFalse);
+    expect(enabled(write), isFalse);
+    settings.update((s) => s.copyWith(developer: true));
+    await tester.pumpAndSettle();
+    expect(enabled(read), isTrue);
+    expect(enabled(write), isFalse);
+    expect(requests, isEmpty);
+    await tester.tap(read);
+    await tester.pumpAndSettle();
+    expect(requests, [(42, 0x87, null)]);
+    expect(enabled(write), isTrue);
+    await submit();
+    expect(requests.last, (42, 0x87, 45));
+
+    await tester.enterText(codeField, '62');
+    await tester.pumpAndSettle();
+    expect(enabled(write), isFalse);
+    settings.update((s) => s.copyWith(force: true));
+    await tester.pumpAndSettle();
+    expect(enabled(write), isTrue);
+    await submit();
+    expect(requests, [(42, 0x87, null), (42, 0x87, 45), (42, 0x62, 45)]);
+  });
 
   testWidgets(
     'reads hex codes and writes the requested scalar to the selected display',
@@ -54,11 +120,14 @@ void main() {
             requests.add((handle, code, value)),
       );
 
-      await tester.enterText(codeField, 'e1');
+      ProviderScope.containerOf(tester.element(codeField))
+          .read(toolboxSettingsProvider.notifier)
+          .update((s) => s.copyWith(autoReadAfterWrite: false));
+      await tester.enterText(codeField, '10');
       await tester.pump();
       await tester.tap(find.text('Read'));
       await tester.pump();
-      expect(requests, [(42, 0xE1, null)]);
+      expect(requests, [(42, 0x10, null)]);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
       expect(
         tester
@@ -73,21 +142,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Current 42 (0x2A)'), findsOneWidget);
 
-      await tester.enterText(codeField, '0XE1');
+      await tester.enterText(codeField, '0X10');
       await tester.enterText(valueField, '0x0032');
       await tester.pump();
       await tester.tap(find.text('Write'));
       await tester.pumpAndSettle();
-      expect(requests, [(42, 0xE1, null)]);
+      expect(requests, [(42, 0x10, null)]);
       await tester.tap(find.text('Confirm'));
       await tester.pumpAndSettle();
-      expect(requests, [(42, 0xE1, null), (42, 0xE1, 50)]);
+      expect(requests, [(42, 0x10, null), (42, 0x10, 50)]);
       expect(find.textContaining('Sent value 50 (0x32)'), findsOneWidget);
       final verify = find.text('Read back');
       await tester.ensureVisible(verify);
       await tester.tap(verify);
       await tester.pumpAndSettle();
-      expect(requests.last, (42, 0xE1, null));
+      expect(requests.last, (42, 0x10, null));
       expect(requests.length, 3);
     },
   );

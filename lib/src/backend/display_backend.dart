@@ -5,7 +5,7 @@ import '../api/vcp_read_result.dart';
 typedef DisplayMode = ({int width, int height, int hz});
 typedef MonitorTiming = ({int horizontalHz, int verticalHz, int status});
 
-enum BackendKind { windows, macPreview }
+enum BackendKind { windows }
 
 enum DisplayConnectionState { connected, disconnected, reconnecting }
 

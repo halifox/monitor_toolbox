@@ -1,5 +1,4 @@
 import 'dart:ffi' as ffi;
-import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 
@@ -17,23 +16,6 @@ String? uniqueMonitorInterface(Iterable<String> interfacePaths) {
 }
 
 EdidInfo? readMonitorEdid(int logicalHandle) {
-  if (Platform.isMacOS) {
-    return EdidInfo(
-      manufacturerName: 'Mock Display',
-      displayName: logicalHandle == 1
-          ? 'MockView Pro 27'
-          : 'MockView Studio 32',
-      manufacturerCode: 'MCK',
-      productCode: logicalHandle == 1 ? '2701' : '3201',
-      serialNumber: 'PREVIEW-$logicalHandle',
-      manufactured: '2026 / 1',
-      edidVersion: '1.4',
-      inputType: 'Digital',
-      preferredTiming: '2560 × 1440 @ 60 Hz',
-      extensionBlocks: 1,
-      rawData: '00 FF FF FF FF FF FF 00 4D 43 4B 27 01 00 00 00\nMAC PREVIEW DISPLAY EDID',
-    );
-  }
   return using((arena) {
     final monitor = arena<MonitorInfoEx>();
     monitor.ref.cbSize = ffi.sizeOf<MonitorInfoEx>();

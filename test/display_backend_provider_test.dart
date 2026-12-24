@@ -4,11 +4,10 @@ import 'package:monitor_toolbox/src/backend/display_backend.dart';
 import 'package:monitor_toolbox/src/providers.dart';
 
 void main() {
-  test('macOS preview exposes the unified backend provider', () async {
+  test('the unified backend provider selects Windows', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final backend = container.read(displayBackendProvider);
-    expect(backend.kind, BackendKind.macPreview);
-    expect(await backend.enumerateDevices(), hasLength(2));
+    expect(backend.kind, BackendKind.windows);
   });
 }

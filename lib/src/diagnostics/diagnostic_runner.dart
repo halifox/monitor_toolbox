@@ -5,7 +5,14 @@ class DiagnosticRunner {
   const DiagnosticRunner(this.backend);
   final DisplayBackend backend;
 
-  Future<DiagnosticReport> run(DisplayDevice device) async {
+  Future<DiagnosticReport> run(
+    DisplayDevice device, {
+    bool Function()? isCurrent,
+  }) async {
+    void checkCurrent() {
+      if (isCurrent?.call() == false) throw StateError('Display changed');
+    }
+
     final checks = <DiagnosticCheck>[];
     checks.add(
       DiagnosticCheck(
@@ -17,6 +24,7 @@ class DiagnosticRunner {
         message: device.connection.name,
       ),
     );
+    checkCurrent();
     try {
       final capabilities = await backend.readCapabilities(device);
       checks.add(
@@ -32,6 +40,7 @@ class DiagnosticRunner {
     } catch (error) {
       checks.add(_failure('capabilities', 'DDC/CI capabilities', error));
     }
+    checkCurrent();
     try {
       final edid = await backend.readEdid(device);
       checks.add(
@@ -45,6 +54,7 @@ class DiagnosticRunner {
     } catch (error) {
       checks.add(_failure('edid', 'EDID', error));
     }
+    checkCurrent();
     try {
       final timing = await backend.readTiming(device);
       checks.add(
@@ -59,6 +69,7 @@ class DiagnosticRunner {
     } catch (error) {
       checks.add(_failure('timing', 'Timing', error));
     }
+    checkCurrent();
     try {
       final value = await backend.readFeature(device, 0x10);
       checks.add(
@@ -72,6 +83,7 @@ class DiagnosticRunner {
     } catch (error) {
       checks.add(_failure('vcp-10', 'VCP 0x10 brightness', error));
     }
+    checkCurrent();
     return DiagnosticReport(
       deviceId: device.id,
       createdAt: DateTime.now(),

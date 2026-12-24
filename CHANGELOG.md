@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/halifox/monitor_toolbox/compare/v2.0.0...v2.1.0) (2026-12-24)
+
+
+### Features
+
+* **windows:** expand monitor controls and desktop automation ([89a6096](https://github.com/halifox/monitor_toolbox/commit/89a609626b66cd143a0646abdd49745a4b190617))
+
 ## [2.0.0](https://github.com/halifox/monitor_toolbox/compare/1.0.0...v2.0.0) (2026-12-24)
 
 

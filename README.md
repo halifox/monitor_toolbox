@@ -33,7 +33,7 @@
 截图使用测试设备数据。实际显示的功能和数值取决于显示器的能力和读取结果。
 
 <details>
-<summary>查看开发者模式、设置和窄窗口布局</summary>
+<summary>查看开发者模式和设置</summary>
 
 ### 开发者模式
 
@@ -42,10 +42,6 @@
 ### 设置
 
 ![显示器控制策略、主题色与语言设置](screenshots/settings.png)
-
-### 窄窗口
-
-![320 像素宽窗口中的单列调节页面](screenshots/compact.png)
 
 </details>
 
@@ -71,7 +67,7 @@ Windows 构建需要 Visual Studio 的 C++ 桌面开发工具。分发便携版�
 
 ```powershell
 # 克隆仓库
-git clone https://github.com/halifox/monitor.git monitor_toolbox
+git clone https://github.com/halifox/monitor_toolbox.git
 cd monitor_toolbox
 
 # 安装依赖

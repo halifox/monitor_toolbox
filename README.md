@@ -119,20 +119,6 @@ Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "moni
 ISCC.exe "/DMyAppVersion=$version" ./installer.iss
 ```
 
-### GitHub Release
-
-发布版本使用 CalVer `YYYY.M.PATCH`。月份不补零，每月首版的 `PATCH` 为 `0`，同月每发一版递增一次，例如 `2026.12.0`、`2026.12.1`、`2027.1.0`。
-
-- 推送或合并到 `master` 后，工作流按 UTC 月份自动分配下一个版本号。测试、打包和附件校验通过后，工作流才创建标签并发布 Release。同一提交已有 CalVer 标签时会复用该标签。
-- 自动发布使用 `pubspec.yaml` 的 `+BUILD` 作为 Windows 构建序号的下限，并在历史自动构建序号的基础上递增。序号记录在标签注释中，跨月继续递增，重发同一标签时复用原序号。
-- 也可以推送自建的 CalVer 标签，例如 `v2026.12.0`。自建标签的 Windows 构建序号取自该提交的 `pubspec.yaml`。
-- 在 Actions 的 **Build Windows x64** 工作流中填写已有标签，可构建该标签的提交并重新上传附件。留空则使用所选 ref 的 `pubspec.yaml`，仅生成工作流产物。PR 也只构建。
-
-标签 `v2026.12.0` 对应两个附件。
-
-- `monitor_toolbox-windows-x64-portable-unsigned-2026.12.0.zip`
-- `monitor_toolbox-windows-x64-setup-unsigned-2026.12.0.exe`
-
 ## 技术栈
 
 - **UI 框架** - Flutter 3.50.1+ / fluent_ui 4.18.2+

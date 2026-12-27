@@ -42,3 +42,4 @@ app.*.map.json
 /android/app/release
 /installer_output/
 /monitor_toolbox_Portable_v*.zip
+/monitor_toolbox-windows-x64-portable-unsigned-*.zip

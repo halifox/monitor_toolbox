@@ -11,32 +11,110 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing release tag to build and upload assets for (leave empty for build only)
+        description: Existing vYYYY.M.PATCH tag to publish (leave empty for build only)
         required: false
-        type: string
-  workflow_call:
-    inputs:
-      release_tag:
-        description: Release tag to build and upload assets for
-        required: true
         type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-${{ inputs.release_tag || github.ref_name }}
+  group: build-${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: Resolve build and release versions
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.version.outputs.commit }}
+      version: ${{ steps.version.outputs.version }}
+      build_number: ${{ steps.version.outputs.build_number }}
+      portable: ${{ steps.version.outputs.portable }}
+      installer: ${{ steps.version.outputs.installer }}
+      create_tag: ${{ steps.version.outputs.create_tag }}
+    steps:
+      - name: Validate release tag
+        id: tag
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || (github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name) || '' }}
+        run: |
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cnotmatch '\Av[1-9][0-9]{3}\.(?:[1-9]|1[0-2])\.(?:0|[1-9][0-9]*)\z') {
+            throw "Invalid release tag '$env:RELEASE_TAG'. Expected vYYYY.M.PATCH, for example v2026.12.0."
+          }
+          "tag=$env:RELEASE_TAG" >> $env:GITHUB_OUTPUT
+
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', steps.tag.outputs.tag) || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve version and attachment names
+        id: version
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+          AUTO_RELEASE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+        run: |
+          $configuredVersion = Select-String -Path pubspec.yaml -Pattern '^version:[ \t]*([1-9][0-9]{3}\.(?:[1-9]|1[0-2])\.(?:0|[1-9][0-9]*))\+([1-9][0-9]*)[ \t]*$'
+          if (!$configuredVersion) { throw 'Expected a YYYY.M.PATCH+BUILD version in pubspec.yaml' }
+          $version = $configuredVersion.Matches[0].Groups[1].Value
+          $buildNumber = $configuredVersion.Matches[0].Groups[2].Value
+          $tag = $env:RELEASE_TAG
+          $createTag = $false
+          if ($env:AUTO_RELEASE -eq 'true') {
+            $calver = '\Av[1-9][0-9]{3}\.(?:[1-9]|1[0-2])\.(?:0|[1-9][0-9]*)\z'
+            $tag = git tag --points-at HEAD --sort=-version:refname | Where-Object { $_ -cmatch $calver } | Select-Object -First 1
+            if (!$tag) {
+              $month = (Get-Date).ToUniversalTime().ToString('yyyy.M', [Globalization.CultureInfo]::InvariantCulture)
+              $prefix = "v$month."
+              $tags = @(git tag --list --sort=-version:refname | Where-Object { $_ -cmatch $calver })
+              $latest = $tags | Where-Object { $_.StartsWith($prefix) } | Select-Object -First 1
+              $patch = if ($latest) { [int]$latest.Substring($prefix.Length) + 1 } else { 0 }
+              $tag = "$prefix$patch"
+              foreach ($previous in $tags) {
+                $annotation = git for-each-ref --format='%(objecttype) %(contents:subject)' "refs/tags/$previous"
+                if ($annotation -cmatch '\Atag Automated CalVer build ([1-9][0-9]{0,4})\z') {
+                  $buildNumber = [Math]::Max([int]$buildNumber, [int]$Matches[1] + 1)
+                }
+              }
+              $createTag = $true
+            }
+          }
+          if ($tag) {
+            $version = $tag.Substring(1)
+            if (!$createTag) {
+              $annotation = git for-each-ref --format='%(objecttype) %(contents:subject)' "refs/tags/$tag"
+              if ($annotation -cmatch '\Atag Automated CalVer build ([1-9][0-9]{0,4})\z') { $buildNumber = $Matches[1] }
+            }
+          }
+          if ($version.Split('.')[2].Length -gt 5 -or $buildNumber.Length -gt 5 -or
+              [int]($version.Split('.')[2]) -gt 65535 -or [int]$buildNumber -gt 65535) {
+            throw 'Windows version metadata requires PATCH and BUILD to be at most 65535'
+          }
+          $commit = git rev-parse HEAD
+          if ($LASTEXITCODE) { throw 'Could not resolve source commit' }
+          "commit=$commit" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "create_tag=$($createTag.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "build_number=$buildNumber" >> $env:GITHUB_OUTPUT
+          "portable=monitor_toolbox-windows-x64-portable-unsigned-$version.zip" >> $env:GITHUB_OUTPUT
+          "installer=monitor_toolbox-windows-x64-setup-unsigned-$version.exe" >> $env:GITHUB_OUTPUT
+
   windows:
     name: Test and package Windows x64
+    needs: version
     runs-on: windows-2025
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
+          ref: ${{ needs.version.outputs.commit }}
           persist-credentials: false
 
       - name: Set up Flutter
@@ -55,31 +133,30 @@ jobs:
         run: flutter test --no-pub --reporter expanded
 
       - name: Build Windows release
-        run: flutter build windows --release --no-pub
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
+        run: flutter build windows --release --no-pub --build-name=$env:VERSION --build-number=$env:BUILD_NUMBER
 
       - name: Package portable ZIP and installer
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PORTABLE: ${{ needs.version.outputs.portable }}
+          INSTALLER: ${{ needs.version.outputs.installer }}
         run: |
-          $versionLine = Select-String -Path pubspec.yaml -Pattern '^version:\s*(\d+\.\d+\.\d+(?:-[\w.-]+)?)(?:\+\d+)?\s*$'
-          if (!$versionLine) { throw 'Missing or invalid pubspec version' }
-          $version = $versionLine.Matches[0].Groups[1].Value
-          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cnotin @($version, "v$version")) {
-            throw "Tag $env:RELEASE_TAG does not match pubspec version $version"
-          }
           $release = 'build\windows\x64\runner\Release'
           foreach ($file in 'monitor_toolbox.exe', 'flutter_windows.dll', 'data\app.so') {
-            if (!(Test-Path "$release\$file")) { throw "Missing $file" }
+            if (!(Test-Path "$release\$file" -PathType Leaf)) { throw "Missing $file" }
           }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path "$release\*" -DestinationPath "dist\monitor_toolbox_Portable_v$version.zip" -Force
+          Compress-Archive -Path "$release\*" -DestinationPath "dist\$env:PORTABLE" -Force
           $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
           if (!(Test-Path $compiler)) {
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE) { throw 'Inno Setup installation failed' }
           }
-          & $compiler "/DMyAppVersion=$version" '/Odist' installer.iss
-          if ($LASTEXITCODE -or !(Test-Path "dist\monitor_toolbox_Setup_v$version.exe")) {
+          & $compiler "/DMyAppVersion=$env:VERSION" '/Odist' installer.iss
+          if ($LASTEXITCODE -or !(Test-Path "dist\$env:INSTALLER" -PathType Leaf)) {
             throw 'Installer build failed'
           }
 
@@ -87,14 +164,16 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: monitor-toolbox-windows-x64
-          path: dist/*
+          path: |
+            dist/${{ needs.version.outputs.portable }}
+            dist/${{ needs.version.outputs.installer }}
           if-no-files-found: error
           retention-days: 1
 
   release:
     name: Publish GitHub Release
-    if: inputs.release_tag != '' || (github.event_name == 'push' && github.ref_type == 'tag')
-    needs: windows
+    if: needs.version.outputs.tag != ''
+    needs: [version, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -106,12 +185,35 @@ jobs:
           path: release
 
       - name: Publish release with build artifacts
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
+          CREATE_TAG: ${{ needs.version.outputs.create_tag }}
+          COMMIT: ${{ needs.version.outputs.commit }}
+          BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
+          PORTABLE: ${{ needs.version.outputs.portable }}
+          INSTALLER: ${{ needs.version.outputs.installer }}
         run: |
+          assets=("release/$PORTABLE" "release/$INSTALLER")
+          for asset in "${assets[@]}"; do
+            if [[ ! -f "$asset" || ! -s "$asset" ]]; then
+              echo "Missing or empty release attachment: $asset" >&2
+              exit 1
+            fi
+          done
+          if [[ "$CREATE_TAG" == true ]]; then
+            tag_object=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" \
+              -f tag="$RELEASE_TAG" -f message="Automated CalVer build $BUILD_NUMBER" \
+              -f object="$COMMIT" -f type=commit \
+              -F 'tagger[name]=github-actions[bot]' \
+              -F 'tagger[email]=41898282+github-actions[bot]@users.noreply.github.com' \
+              -F "tagger[date]=$(date -u +%Y-%m-%dT%H:%M:%SZ)" --jq .sha)
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$RELEASE_TAG" -f sha="$tag_object" > /dev/null
+          fi
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null; then
-            gh release upload "$RELEASE_TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$RELEASE_TAG" release/* --generate-notes --verify-tag --repo "$GITHUB_REPOSITORY"
+            gh release create "$RELEASE_TAG" "${assets[@]}" --generate-notes --verify-tag --repo "$GITHUB_REPOSITORY"
           fi

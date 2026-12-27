@@ -1,6 +1,6 @@
 #define MyAppName "monitor_toolbox"
 #ifndef MyAppVersion
-#define MyAppVersion "1.0.0"
+#error Pass /DMyAppVersion with the application version
 #endif
 #define MyAppPublisher "halifox"
 #define MyAppExeName "monitor_toolbox.exe"
@@ -14,7 +14,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 OutputDir=installer_output
-OutputBaseFilename={#MyAppName}_Setup_v{#MyAppVersion}
+OutputBaseFilename={#MyAppName}-windows-x64-setup-unsigned-{#MyAppVersion}
 ; SetupIconFile=img\icon.ico
 Compression=lzma2
 SolidCompression=yes
